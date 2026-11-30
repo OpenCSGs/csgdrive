@@ -1,7 +1,7 @@
 use super::*;
 use axum::routing::get;
 use reqwest::Client;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     collections::BTreeMap,
     sync::atomic::{AtomicUsize, Ordering},
@@ -18,7 +18,7 @@ async fn shared_file_preview_and_conditional_edits() {
         http: Client::new(),
     });
     let app = routes().with_state(drive)
-        .route("/opencsg/v1/getinfo", post(|Json(input): Json<Value>| async move {
+        .route("/opencsg/v1/getinfo", get(|Query(input): Query<BTreeMap<String,String>>| async move {
             let user = &input["user_id"];
             let grants = if user == "bob" { vec![] } else {
                 vec![json!({"share_id":"1","grantee_user_id":user,"owner_user_id":"bob","bucket":"bob",

@@ -8,7 +8,7 @@ use object_store::{
     aws::{AmazonS3, AmazonS3Builder, S3ConditionalPut},
     list::{PaginatedListOptions, PaginatedListStore},
 };
-use reqwest::{Client, Method, Response, Url};
+use reqwest::{Client, Method, RequestBuilder, Response, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -143,44 +143,39 @@ struct Info {
     credentials: Option<Keys>,
 }
 
-impl Target<'_> {
-    async fn request(
-        &self,
-        method: Method,
-        path: &str,
-        body: Option<Value>,
-    ) -> Result<Response, Failure> {
-        let mut req = self
-            .http
-            .request(method, format!("{}/opencsg/v1/{path}", self.iam));
-        if let Some(body) = body {
-            req = req.json(&body);
-        }
-        let res = req.send().await.map_err(|_| {
-            failure(
-                StatusCode::BAD_GATEWAY,
-                "无法连接 VersityGW IAM，请检查地址和隧道。",
-            )
-        })?;
-        if !res.status().is_success() {
-            let status = res.status();
-            let message = res
-                .json::<Value>()
-                .await
-                .ok()
-                .and_then(|v| v.get("error")?.as_str().map(String::from))
-                .unwrap_or_else(|| format!("IAM HTTP {status}"));
-            return Err(failure(
-                if status.is_client_error() {
-                    status
-                } else {
-                    StatusCode::BAD_GATEWAY
-                },
-                &message,
-            ));
-        }
-        Ok(res)
+async fn send_iam_request(req: RequestBuilder) -> Result<Response, Failure> {
+    let res = req.send().await.map_err(|_| {
+        failure(
+            StatusCode::BAD_GATEWAY,
+            "无法连接 VersityGW IAM，请检查地址和隧道。",
+        )
+    })?;
+    if !res.status().is_success() {
+        let status = res.status();
+        let message = res
+            .json::<Value>()
+            .await
+            .ok()
+            .and_then(|v| v.get("error")?.as_str().map(String::from))
+            .unwrap_or_else(|| format!("IAM HTTP {status}"));
+        return Err(failure(
+            if status.is_client_error() {
+                status
+            } else {
+                StatusCode::BAD_GATEWAY
+            },
+            &message,
+        ));
     }
+    Ok(res)
+}
+
+impl Target<'_> {
+    fn request(&self, method: Method, path: &str) -> RequestBuilder {
+        self.http
+            .request(method, format!("{}/opencsg/v1/{path}", self.iam))
+    }
+
     fn store(&self, info: &Info, bucket: &str) -> Result<AmazonS3, Failure> {
         let keys = info
             .credentials
@@ -199,12 +194,13 @@ impl Target<'_> {
     }
 
     async fn info(&self, keys: bool) -> Result<Info, Failure> {
-        let info: Info = self
-            .request(
-                Method::POST,
-                "getinfo",
-                Some(json!({"user_id":self.user,"include_credentials":keys})),
-            )
+        let mut request = self
+            .request(Method::GET, "getinfo")
+            .query(&[("user_id", self.user)]);
+        if !keys {
+            request = request.query(&[("include_credentials", false)]);
+        }
+        let info: Info = send_iam_request(request)
             .await?
             .json()
             .await
@@ -317,7 +313,7 @@ async fn share(
         "type": input.kind,
         "permission": input.permission,
     });
-    target.request(Method::PUT, "shares", Some(grant)).await?;
+    send_iam_request(target.request(Method::PUT, "shares").json(&grant)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 #[derive(Deserialize)]
@@ -346,9 +342,7 @@ async fn revoke(
     {
         return Err(failure(StatusCode::BAD_REQUEST, "分享 ID 无效"));
     }
-    target
-        .request(Method::DELETE, &format!("shares/{}", input.share_id), None)
-        .await?;
+    send_iam_request(target.request(Method::DELETE, &format!("shares/{}", input.share_id))).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -360,8 +354,8 @@ mod tests {
     #[tokio::test]
     async fn browse_uses_paired_s3_and_keeps_signing_credentials_on_the_server() {
         let upstream = Router::new()
-            .route("/opencsg/v1/getinfo", post(|Json(request): Json<Value>| async move {
-                assert_eq!(request, json!({"user_id":"alice","include_credentials":true}));
+            .route("/opencsg/v1/getinfo", get(|Query(params): Query<BTreeMap<String,String>>| async move {
+                assert_eq!(params, BTreeMap::from([("user_id".into(),"alice".into())]));
                 Json(json!({
                     "user_id":"alice","bucket":"alice","sent_shares":[],"received_shares":[],
                     "credentials":{"access_key_id":"test-access","secret_access_key":"test-secret"}

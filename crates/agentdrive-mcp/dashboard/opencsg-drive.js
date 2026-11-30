@@ -126,10 +126,11 @@ const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 function mountCommand() {
   const mode=$('mount-mode').value;
   const resource=view.bucket + (view.prefix ? ':' + view.prefix : '');
-  const payload=JSON.stringify({user_id:view.user_id,include_credentials:true});
+  const infoUrl = new URL(view.iam + '/opencsg/v1/getinfo');
+  infoUrl.searchParams.set('user_id', view.user_id);
   return [
     '(','  set -eu',
-    '  keys=$(curl -fsS -H '+quote('Content-Type: application/json')+' -d '+quote(payload)+' '+quote(view.iam+'/opencsg/v1/getinfo')+')',
+    '  keys=$(curl -fsS '+quote(infoUrl.href)+')',
     '  AWS_ACCESS_KEY_ID=$(printf "%s" "$keys" | jq -er '+quote('.credentials.access_key_id')+')',
     '  AWS_SECRET_ACCESS_KEY=$(printf "%s" "$keys" | jq -er '+quote('.credentials.secret_access_key')+')',
     '  export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY','  unset keys AWS_SESSION_TOKEN',
