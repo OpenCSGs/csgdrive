@@ -1,3 +1,4 @@
+mod opencsg_drive;
 #[cfg(target_os = "linux")]
 mod sandbox;
 mod settings;
@@ -165,7 +166,8 @@ async fn serve(
         .await
         .map_err(|e| Error::new(ErrorCode::Io, e.to_string()))?,
     );
-    let app = router_with_routes(services, gateway, drive_s3::dashboard_routes(store.clone()))?;
+    let dashboard = drive_s3::dashboard_routes(store.clone()).merge(opencsg_drive::routes()?);
+    let app = router_with_routes(services, gateway, dashboard)?;
     let endpoints = drive_s3::Endpoints::bind(
         store,
         listen,
