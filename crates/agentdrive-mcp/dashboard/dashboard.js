@@ -239,7 +239,7 @@ function showPage() {
   selectedBranch = new URLSearchParams(location.search).get('branch');
   const settings = isSettings(), archive = isArchive(), mounts = location.pathname === '/mounts', branches = location.pathname === '/branches', sandboxes = location.pathname === '/sandboxes';
   $('opencsg-drive-page').hidden = !drive;
-  if (!drive && $('dialog').open) $('dialog').close();
+  if (!drive) for (const dialog of $('opencsg-drive-page').querySelectorAll('dialog[open]')) dialog.close();
   $('archive-page').hidden = !archive;
   $('history-page').hidden = drive || settings || archive || mounts || branches || sandboxes;
   $('mounts-page').hidden = !mounts; $('branches-page').hidden = !branches;

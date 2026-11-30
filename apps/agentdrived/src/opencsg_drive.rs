@@ -1,9 +1,11 @@
 //! OpenCSG Drive management calls and S3 listings for the local dashboard.
+mod files;
+
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
 use object_store::{
-    aws::AmazonS3Builder,
+    aws::{AmazonS3, AmazonS3Builder, S3ConditionalPut},
     list::{PaginatedListOptions, PaginatedListStore},
 };
 use reqwest::{Client, Method, Response, Url};
@@ -62,6 +64,7 @@ pub(super) fn routes() -> agentdrive_model::Result<Router> {
         .map_err(|_| agentdrive_model::Error::invalid("cannot initialize OpenCSG HTTP client"))?;
     Ok(Router::new()
         .route("/api/opencsg-drive/browse", post(browse))
+        .merge(files::routes())
         .route("/api/opencsg-drive/share", post(share))
         .route("/api/opencsg-drive/revoke", post(revoke))
         .with_state(Arc::new(Drive { endpoints, http })))
@@ -178,6 +181,23 @@ impl Target<'_> {
         }
         Ok(res)
     }
+    fn store(&self, info: &Info, bucket: &str) -> Result<AmazonS3, Failure> {
+        let keys = info
+            .credentials
+            .as_ref()
+            .ok_or_else(|| failure(StatusCode::BAD_GATEWAY, "IAM 未返回 S3 凭据"))?;
+        AmazonS3Builder::new()
+            .with_endpoint(self.s3)
+            .with_region("us-east-1")
+            .with_bucket_name(bucket)
+            .with_access_key_id(&keys.access_key_id)
+            .with_secret_access_key(&keys.secret_access_key)
+            .with_conditional_put(S3ConditionalPut::ETagMatch)
+            .with_allow_http(self.s3.starts_with("http://"))
+            .build()
+            .map_err(|_| failure(StatusCode::BAD_GATEWAY, "无法初始化 S3 客户端"))
+    }
+
     async fn info(&self, keys: bool) -> Result<Info, Failure> {
         let info: Info = self
             .request(
@@ -225,18 +245,7 @@ async fn browse(
     if !input.prefix.is_empty() && !input.prefix.ends_with('/') {
         return Err(failure(StatusCode::BAD_REQUEST, "目录路径必须以 / 结尾"));
     }
-    let keys = info
-        .credentials
-        .ok_or_else(|| failure(StatusCode::BAD_GATEWAY, "IAM 未返回 S3 凭据"))?;
-    let store = AmazonS3Builder::new()
-        .with_endpoint(target.s3)
-        .with_region("us-east-1")
-        .with_bucket_name(bucket)
-        .with_access_key_id(keys.access_key_id)
-        .with_secret_access_key(keys.secret_access_key)
-        .with_allow_http(target.s3.starts_with("http://"))
-        .build()
-        .map_err(|_| failure(StatusCode::BAD_GATEWAY, "无法初始化 S3 客户端"))?;
+    let store = target.store(&info, bucket)?;
     let page = store
         .list_paginated(
             Some(&input.prefix),

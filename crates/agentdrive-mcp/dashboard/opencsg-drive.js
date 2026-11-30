@@ -1,3 +1,4 @@
+import {createFileViewer} from './opencsg-drive-file.js';
 import {icon} from './ui.js';
 
 const page = document.getElementById('opencsg-drive-page');
@@ -29,6 +30,7 @@ async function request(action, body) {
     const data = await response.json().catch(() => null);
     throw Error(data?.error?.message || '请求失败，HTTP ' + response.status);
   }
+  if (action === 'file') return response;
   return response.status === 204 ? null : response.json();
 }
 async function run(fn) {
@@ -55,9 +57,26 @@ function tab(id) {
     b.setAttribute('aria-pressed', String(active)); $(b.dataset.tab).hidden = !active;
   });
 }
+const openFile = createFileViewer({
+  read: file => request('file', file),
+  save: async (file, etag, body) => {
+    const query = new URLSearchParams({...connection, ...file});
+    const response = await fetch('/api/opencsg-drive/file?' + query, {
+      method:'PUT', headers:{'If-Match':etag, 'Content-Type':'application/octet-stream'}, body
+    });
+    if (!response.ok) {
+      const message = await response.json().catch(() => null);
+      throw Error(message?.error?.message || '保存失败，HTTP ' + response.status);
+    }
+    run(() => browse(view.bucket, view.prefix, floor));
+  }
+});
 function renderFiles() {
   const nav = $('crumbs');
   nav.replaceChildren(button(view.bucket + '/' + floor, () => openDirectory(view.bucket,floor,floor)));
+  if (view.bucket !== view.user_id) {
+    nav.prepend(button(view.user_id, () => openDirectory(view.user_id, '')), node('span', '/'));
+  }
   let current = floor;
   for (const part of view.prefix.slice(floor.length).split('/').filter(Boolean)) {
     current += part + '/';
@@ -70,7 +89,7 @@ function renderFiles() {
     const row = node('tr'), title = node('td'), actions = node('td');
     const name = entry.path.slice(view.prefix.length).replace(/\/$/, '');
     const label = entry.type === 'directory'
-      ? button(name, () => openDirectory(view.bucket,entry.path,floor), 'link') : node('span',name);
+      ? button(name, () => openDirectory(view.bucket,entry.path,floor), 'link') : button(name, () => openFile(view.bucket, entry.path), 'link');
     label.classList.add('filename'); label.prepend(icon(entry.type === 'directory' ? 'folder' : 'file'));
     title.append(label);
     const permissions = new Map();
@@ -95,7 +114,7 @@ function renderShares(id, grants, sent) {
     const row=body.insertRow(), path=row.insertCell(), actions=node('td');
     const text=grant.bucket + '/' + grant.path;
     if (grant.type==='directory') path.append(button(text,()=>openDirectory(grant.bucket,grant.path,sent?'':grant.path),'link'));
-    else path.textContent=text;
+    else path.append(button(text, () => openFile(grant.bucket, grant.path), 'link'));
     row.insertCell().textContent=sent ? grant.grantee_user_id : grant.owner_user_id;
     row.insertCell().textContent=grant.permission;
     if (sent) actions.append(button('修改',()=>edit(grant)),button('取消分享',()=>edit(grant,true)));
@@ -141,7 +160,6 @@ $('disconnect').onclick=()=>{
   $('subtitle').textContent='连接 VersityGW，浏览个人桶和分享给你的文件。'; $('command').textContent=''; status(); form.elements.user.focus();
 };
 page.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
-$('home').onclick=()=>openDirectory(view.user_id,'');
 $('drive-refresh').onclick=()=>run(()=>browse(view.bucket,view.prefix,floor));
 $('more').onclick=()=>run(()=>browse(view.bucket,view.prefix,floor,true));
 $('mount-mode').onchange=()=>{$('command').textContent=mountCommand();};

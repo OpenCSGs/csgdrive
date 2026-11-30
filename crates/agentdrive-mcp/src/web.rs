@@ -144,6 +144,7 @@ pub(crate) fn assets() -> Router {
     Router::new()
         .route("/opencsg-drive", get(|| async { Html(include_str!("../dashboard/index.html")) }))
         .route("/opencsg-drive.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../dashboard/opencsg-drive.js")) }))
+        .route("/opencsg-drive-file.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../dashboard/opencsg-drive-file.js")) }))
         .route("/opencsg-drive.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../dashboard/opencsg-drive.css")) }))
         .route("/sandboxes", get(|| async { Html(include_str!("../dashboard/index.html")) }))
         .route("/sandboxes.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../dashboard/sandboxes.js")) }))
@@ -185,7 +186,7 @@ pub(crate) fn assets() -> Router {
         .route("/archive.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../dashboard/archive.css")) }))
         .route("/dashboard.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../dashboard/dashboard.css")) }))
         .layer(axum::middleware::map_response(|mut response: Response| async move {
-            response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'".parse().unwrap());
+            response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'".parse().unwrap());
             response.headers_mut().insert(header::X_CONTENT_TYPE_OPTIONS, "nosniff".parse().unwrap());
             response.headers_mut().insert(header::REFERRER_POLICY, "no-referrer".parse().unwrap());
             response
