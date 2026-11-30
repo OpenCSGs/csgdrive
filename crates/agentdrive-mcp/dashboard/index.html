@@ -63,7 +63,7 @@
             <button type="button" data-tab="mount" aria-pressed="false">GeeseFS 挂载</button>
             <button type="button" id="drive-refresh"><span data-icon="refresh"></span>刷新</button>
           </div>
-          <section class="panel" id="files"><div class="panel-head"><h2><span data-icon="folder"></span>桶内文件</h2><button type="button" id="home">个人桶</button></div>
+          <section class="panel" id="files"><div class="panel-head"><h2><span data-icon="folder"></span>桶内文件</h2></div>
             <nav id="crumbs" aria-label="桶和目录"></nav>
             <div class="scroll"><table><thead><tr><th>名称</th><th>大小</th><th>分享权限</th><th>操作</th></tr></thead><tbody id="entries"></tbody></table></div>
             <p class="note" id="empty-files">这个目录中没有文件。</p><button id="more" type="button" hidden>加载更多</button>
@@ -74,6 +74,17 @@
             <pre><code id="command"></code></pre><p class="note">在可以访问上述 IAM 和 S3 地址的终端执行。需要 GeeseFS、curl、jq 和可用的 FUSE。</p>
           </section>
         </section>
+        <dialog id="drive-file-dialog" aria-labelledby="drive-file-name">
+          <div class="panel-head"><h2 id="drive-file-name"></h2><button type="button" id="drive-file-close">关闭</button></div>
+          <p id="drive-file-status" role="status"></p>
+          <div id="drive-file-preview"></div>
+          <textarea id="drive-file-editor" aria-label="文件内容" spellcheck="false" hidden></textarea>
+          <div class="dialog-actions">
+            <button type="button" id="drive-file-edit" hidden>编辑文本</button>
+            <label id="drive-file-replace" hidden>选择替换文件<input type="file" id="drive-file-input"></label>
+            <button type="button" class="primary" id="drive-file-save" hidden>保存</button>
+          </div>
+        </dialog>
       <dialog id="dialog"><form id="share-form"><h2 id="dialog-title"></h2><p id="dialog-path"></p>
         <fieldset id="grant-fields"><label>接收用户名<input id="grantee" autocomplete="off" required></label>
         <label>分享权限<select id="permission" aria-label="分享权限"><option value="r">r · 只读</option><option value="rw">rw · 读写</option></select></label></fieldset>
