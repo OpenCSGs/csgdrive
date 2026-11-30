@@ -1,0 +1,54 @@
+#opencsg-drive-page { container-type: inline-size; }
+#opencsg-drive-page .title-row, #opencsg-drive-page .panel-head, #opencsg-drive-page .tabs, #opencsg-drive-page .dialog-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+#opencsg-drive-page .title-row { margin-bottom:28px; }
+#opencsg-drive-page .title-row p, #opencsg-drive-page .note { margin:6px 0; color:var(--muted); }
+#opencsg-drive-page h2 { display:flex; align-items:center; gap:10px; font-size:18px; margin:0 0 22px; }
+#opencsg-drive-page .panel-head h2 { margin:0; }
+#opencsg-drive-page .panel-head { margin-bottom:16px; }
+#opencsg-drive-page .panel, #opencsg-drive-page dialog { background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:clamp(18px,3vw,30px); }
+#opencsg-drive-page .panel+.panel { margin-top:16px; }
+#opencsg-drive-page #connect { display:grid; grid-template-columns:1fr 1.5fr auto; gap:16px; align-items:end; margin:6px 0 16px; }
+#opencsg-drive-page label { display:grid; gap:7px; font-weight:550; }
+#opencsg-drive-page input, #opencsg-drive-page select, #opencsg-drive-page button { border:1px solid #cbd5e1; border-radius:8px; background:var(--paper); padding:8px 13px; color:var(--ink); }
+#opencsg-drive-page input, #opencsg-drive-page select { min-width:0; height:40px; }
+#opencsg-drive-page button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:36px; font-weight:550; }
+#opencsg-drive-page button:hover { background:var(--surface-muted); }
+#opencsg-drive-page button.primary { color:white; border-color:var(--accent); background:var(--accent); }
+#opencsg-drive-page button.primary:hover { background:var(--accent-hover); }
+#opencsg-drive-page #connect button { height:40px; padding-inline:26px; }
+#opencsg-drive-page #status:empty, #opencsg-drive-page #form-error:empty { display:none; }
+#opencsg-drive-page #status.error, #opencsg-drive-page #form-error { color:var(--danger); }
+#opencsg-drive-page #status { color:var(--muted); }
+#opencsg-drive-page .tabs { justify-content:flex-start; border-bottom:1px solid var(--line); margin:0 0 20px; flex-wrap:wrap; }
+#opencsg-drive-page .tabs button, #opencsg-drive-page #crumbs button, #opencsg-drive-page button.link { background:transparent; border:0; border-radius:0; }
+#opencsg-drive-page .tabs button { border-bottom:2px solid transparent; padding:10px 6px; }
+#opencsg-drive-page .tabs [aria-pressed=true] { border-color:var(--accent); color:var(--accent); }
+#opencsg-drive-page #drive-refresh { margin-left:auto; }
+#opencsg-drive-page #crumbs { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:8px 0; color:var(--muted); }
+#opencsg-drive-page #crumbs button, #opencsg-drive-page button.link { padding:4px; color:var(--accent); }
+#opencsg-drive-page .scroll { overflow:auto; }
+#opencsg-drive-page table { border-collapse:collapse; width:100%; text-align:left; }
+#opencsg-drive-page th, #opencsg-drive-page td { padding:11px 6px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+#opencsg-drive-page th { font-size:12px; color:var(--muted); background:var(--bg); font-weight:550; }
+#opencsg-drive-page td:first-child { min-width:110px; }
+#opencsg-drive-page td button { white-space:nowrap; }
+#opencsg-drive-page .filename { display:inline-flex; align-items:center; gap:8px; }
+#opencsg-drive-page .ui-icon { width:17px; height:17px; flex:none; }
+#opencsg-drive-page .mode { max-width:220px; }
+#opencsg-drive-page pre { overflow:auto; border-radius:10px; background:#162431; color:#f2f6fa; padding:16px; font-size:13px; }
+#opencsg-drive-page .note { font-size:13px; }
+#opencsg-drive-page dialog { width:min(430px,94vw); color:var(--ink); }
+#opencsg-drive-page dialog::backdrop { background:#10202f66; }
+#opencsg-drive-page fieldset { padding:0; border:0; display:grid; gap:14px; }
+#opencsg-drive-page .dialog-actions { justify-content:flex-end; margin-top:22px; }
+#opencsg-drive-page #dialog-path { overflow-wrap:anywhere; }
+#opencsg-drive-page #more { margin-top:12px; }
+
+@container (max-width: 650px) {
+  #opencsg-drive-page #connect { grid-template-columns: 1fr; }
+  #opencsg-drive-page .tabs { gap: 3px; }
+  #opencsg-drive-page .title-row { align-items: flex-start; }
+  #opencsg-drive-page .panel { padding: 16px; }
+  #opencsg-drive-page th, #opencsg-drive-page td { font-size: 13px; }
+  #opencsg-drive-page h1 { font-size: 26px; }
+}
