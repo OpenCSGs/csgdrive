@@ -27,7 +27,7 @@ def install(archive_path, manifest_path, destination):
                 if not target.is_relative_to(Path(temporary).resolve()):
                     raise ValueError('Chromium 压缩包路径无效')
             archive.extractall(temporary)
-        source = Path(temporary, 'chrome-linux')
+        source = Path(temporary, manifest.get('directory', 'chrome-linux'))
         for name in ('chrome', 'chrome_crashpad_handler'):
             (source / name).chmod(0o755)
         (source / 'chrome_sandbox').chmod(0o4755)

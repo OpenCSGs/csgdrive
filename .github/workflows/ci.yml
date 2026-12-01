@@ -101,6 +101,10 @@ jobs:
           restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-
       - name: Verify workspace
         run: make -j "$(sysctl -n hw.ncpu)" verify
+      - name: Verify macOS Sandbox worker and templates
+        run: |
+          brew install libslirp pkgconf
+          make -j "$(sysctl -n hw.ncpu)" sandbox-verify
       - name: Verify GeeseFS client
         run: |
           make install-geesefs BINDIR="$RUNNER_TEMP/bin"

@@ -1,5 +1,5 @@
 mod opencsg_drive;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod sandbox;
 mod settings;
 use agentdrive_config::{ConfigStore, initialize};
@@ -117,11 +117,11 @@ async fn serve(
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     let address = listener.local_addr()?;
     let services = engine.services.clone();
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     let mut services = services;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     let mut sandbox_monitor = None;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     if let Some(path) = std::env::var_os("AGENTDRIVE_SANDBOX_CONFIG") {
         let sandbox_config: sandbox::Config = serde_json::from_reader(std::fs::File::open(path)?)?;
         let mount_root = sandbox_config.mount_root.clone();
@@ -196,7 +196,7 @@ async fn serve(
     engine.restore_native_mounts().await?;
     tracing::info!(endpoint = %format!("http://{address}/mcp"), location = %engine.runtime.location, "AgentDrive is ready");
     let mut workers = tokio::task::JoinSet::new();
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     if let Some(sandbox) = sandbox_monitor {
         let cancellation = cancellation.clone();
         workers.spawn(async move {

@@ -6,7 +6,7 @@
 
 AgentDrive 给人和 Agent 一个可以持续使用的项目空间。Agent 在本地目录中读取资料、生成文档和修改代码；工作成果可以保存到远端，让另一台机器上的 Agent 接着完成任务。分支保留不同任务的工作内容，版本记录每次成果的变化。
 
-你可以继续使用熟悉的 Agent、编辑器和终端，通过 MCP 让 Agent 管理资料的保存、同步、分支与交接。人在浏览器的 **档案室** 中直接查看各个分支的文档和图片。配置 Linux 运行环境后，每个分支还可以拥有 Ubuntu 桌面 Sandbox，共用桌面中的浏览器，并选择预装 CSGClaw 助手的模板。
+你可以继续使用熟悉的 Agent、编辑器和终端，通过 MCP 让 Agent 管理资料的保存、同步、分支与交接。人在浏览器的 **档案室** 中直接查看各个分支的文档和图片。配置 Linux 或 macOS 运行环境后，每个分支还可以拥有 Ubuntu 桌面 Sandbox，共用桌面中的浏览器，并选择预装 CSGClaw 助手的模板。
 
 > 当前为开发预览，尚未发布首个正式版本。产品名称暂为 AgentDrive。
 
@@ -106,7 +106,7 @@ Agent 可以通过 `mount_save` 请求远端保存，并通过操作结果检查
 
 *截图使用演示数据，由当前 Dashboard 页面生成。模板详情通过弹窗展示，查看详情和创建按钮并列。*
 
-桌面运行环境需要 Linux x86_64、FUSE、可用的 KVM 或 PVM 设备及对应的 guest 内核。AgentDrive 在启动时检测宿主机后端，并选择已经配置的匹配内核。默认每个实例使用 4 vCPU、8 GiB 内存和 16 GiB 按需分配的系统磁盘。Docker 用于构建模板，实例由 worker 和仓库内的 hypervisor 运行。构建步骤、网络、内核配置和 MCP 连接条件见 [Sandbox 使用说明](docs/sandbox.md)。
+Linux x86_64 使用 KVM 或 PVM。macOS 12 及以上版本使用 Apple 的 Virtualization.framework，guest 内核和模板需要匹配 Mac 的 CPU 架构。默认每个实例使用 4 vCPU、8 GiB 内存和 16 GiB 按需分配的系统磁盘。Docker 用于构建模板，由本机 worker 运行实例。构建步骤、网络、内核配置和 MCP 连接条件见 [Sandbox 使用说明](docs/sandbox.md)。
 
 ## 方便 Agent 操控
 

@@ -6,7 +6,7 @@
 
 AgentDrive gives people and agents a persistent project space. Agents read source material, write documents and edit code in a local directory. Their work can be saved remotely so an agent on another machine can continue. Branches keep parallel tasks separate, and versions record how the results evolve.
 
-Keep using your preferred agent, editor and terminal. MCP lets agents manage saving, synchronization, branches and handoffs. People can open the **Archive** to read documents and preview images in each branch. On a configured Linux host, each branch can also have an Ubuntu desktop Sandbox with a shared browser and an optional CSGClaw assistant.
+Keep using your preferred agent, editor and terminal. MCP lets agents manage saving, synchronization, branches and handoffs. People can open the **Archive** to read documents and preview images in each branch. On a configured Linux or macOS host, each branch can also have an Ubuntu desktop Sandbox with a shared browser and an optional CSGClaw assistant.
 
 > Development preview; the first formal release has not shipped. AgentDrive is the current product name.
 
@@ -94,7 +94,7 @@ With the [Sandbox runtime configured](docs/sandbox.md), open **Sandboxes** (`/sa
 
 *Screenshots use reproducible demonstration data rendered by the current dashboard. Template details open in a dialog beside the create action.*
 
-The desktop runtime requires Linux x86_64, FUSE and an available KVM or PVM device with a compatible guest kernel. AgentDrive detects the host backend and selects a configured matching kernel on startup. Default instance resources are 4 vCPU, 8 GiB memory and a 16 GiB sparse system disk. Docker is used to build templates; instances run through the worker and included hypervisor. Build scripts, networking, kernel configuration and MCP connection requirements are documented in the [Sandbox guide](docs/sandbox.md) (Chinese).
+The desktop runtime uses KVM or PVM on Linux x86_64 and Apple’s Virtualization.framework on macOS 12 or later. The guest kernel and template must match the host CPU architecture. Default instance resources are 4 vCPU, 8 GiB memory and a 16 GiB sparse system disk. Docker is used to build templates; the native worker runs each instance. Build scripts, networking, kernel configuration and MCP connection requirements are documented in the [Sandbox guide](docs/sandbox.md) (Chinese).
 
 ## Built for agents to operate
 
