@@ -57,6 +57,7 @@ jobs:
             xvfb-run -a node tests/dashboard/desktop-smoke.cjs /usr/bin/agentdrive-desktop
           fi
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && hashFiles('target/dist/AgentDrive-*') != '' }}
         with:
           name: agentdrive-${{ matrix.platform }}-${{ runner.arch }}
           path: target/dist/*
