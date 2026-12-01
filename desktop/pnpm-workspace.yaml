@@ -1,0 +1,7 @@
+nodeLinker: hoisted
+overrides:
+  yauzl: 3.3.1
+allowBuilds:
+  electron: false
+  fs-xattr: true
+  macos-alias: true

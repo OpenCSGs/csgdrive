@@ -71,7 +71,7 @@ package-binaries:
 	+$(CARGO) build --release --locked -p agentdrive -p agentdrived
 package-native: package-binaries sandbox-worker
 	$(PYTHON) build/package.py "$(or $(CARGO_TARGET_DIR),target)/release" \
-		"$(or $(CARGO_TARGET_DIR),$(if $(filter Darwin,$(HOST_OS)),target,sandbox/worker/target))/release/agentdrive-sandbox-worker" "$(PACKAGE_DIR)"
+		"$(or $(CARGO_TARGET_DIR),$(if $(filter Darwin,$(HOST_OS)),target,sandbox/worker/target))/release/agentdrive-sandbox-worker" "$(PACKAGE_DIR)" --desktop
 
 .PHONY: sandbox-worker sandbox-template-tests
 ifeq ($(shell uname -s),Darwin)

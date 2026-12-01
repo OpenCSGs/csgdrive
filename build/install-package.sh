@@ -25,7 +25,8 @@ if [ "$os-$arch" != "$expected" ]; then
         "此包适用于 ${expected}。请在这台电脑上使用 $os-$arch 安装包。" >&2
     exit 1
 fi
-if [ "$#" -gt 1 ]; then echo "Usage: $0 [bin-directory]" >&2; exit 2; fi
+if [ "$#" -gt 1 ]; then echo "Usage: $0 [--check | bin-directory]" >&2; exit 2; fi
+if [ "${1:-}" != --check ]; then
 bindir=${1:-"$HOME/.local/bin"}
 mkdir -p "$bindir"
 for file in agentdrive agentdrived agentdrive-sandbox-worker geesefs; do
@@ -36,16 +37,21 @@ case ":$PATH:" in
     *":$bindir:"*) ;;
     *) say "Add $bindir to PATH for your terminal and agentdrived." "请把 $bindir 加入终端和 agentdrived 的 PATH。" ;;
 esac
+fi
 
 if [ "$os" = macos ]; then
     if [ ! -x /Library/Filesystems/macfuse.fs/Contents/Resources/mount_macfuse ]; then
         say "Branch mounts need macFUSE. Install it from https://macfuse.github.io/ or run: brew install --cask macfuse" \
             "挂载分支需要 macFUSE。请从 https://macfuse.github.io/ 安装，或执行 brew install --cask macfuse。"
     fi
-    say "If macOS requests approval for macFUSE, allow it in System Settings > Privacy & Security and restart when prompted." \
+    if [ ! -c /dev/macfuse0 ]; then
+        say "If macOS requests approval for macFUSE, allow it in System Settings > Privacy & Security and restart when prompted." \
         "如果 macOS 提示批准 macFUSE，请在「系统设置 → 隐私与安全性」中允许，并按系统提示重新启动。"
+    fi
+    if ! command -v brew >/dev/null 2>&1 && [ ! -e /opt/homebrew/opt/libslirp/lib/libslirp.0.dylib ] && [ ! -e /usr/local/opt/libslirp/lib/libslirp.0.dylib ]; then
     say "The Sandbox worker uses Homebrew libslirp. Install it with brew install libslirp if needed." \
         "Sandbox worker 需要 Homebrew 的 libslirp。缺少时请执行 brew install libslirp。"
+    fi
 else
     if ! command -v fusermount3 >/dev/null 2>&1; then
         if command -v apt-get >/dev/null 2>&1; then cmd="sudo apt-get install fuse3"
