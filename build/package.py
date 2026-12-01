@@ -1,6 +1,7 @@
 """Assemble a native AgentDrive host package from release binaries."""
 
 import hashlib
+import os
 import platform
 import shutil
 import subprocess
@@ -10,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 
-def package(release, worker, output):
+def package(release, worker, output, desktop):
     os_name = {"Darwin": "macos", "Linux": "linux"}[platform.system()]
     machine = platform.machine()
     arch = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "amd64"}[machine]
@@ -51,7 +52,13 @@ def package(release, worker, output):
         archive.replace(output / archive.name)
         checksum.replace(output / checksum.name)
         print(f"Created {output / archive.name}\nExtract the archive and run ./install.sh to install Drive and check FUSE.")
+        if desktop:
+            backend = root.rename(staging / "backend")
+            env = {**os.environ, "AGENTDRIVE_PACKAGE_BACKEND": str(backend.resolve()),
+                   "AGENTDRIVE_PACKAGE_OUTPUT": str(output.resolve()), "AGENTDRIVE_PACKAGE_VERSION": version}
+            subprocess.run(["pnpm", "install", "--frozen-lockfile"], cwd="desktop", check=True)
+            subprocess.run(["pnpm", "run", "make"], cwd="desktop", env=env, check=True)
 
 
 if __name__ == "__main__":
-    package(*map(Path, sys.argv[1:]))
+    package(*map(Path, sys.argv[1:4]), desktop="--desktop" in sys.argv[4:])

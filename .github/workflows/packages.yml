@@ -6,6 +6,9 @@ on:
       - '.github/workflows/packages.yml'
       - 'Makefile'
       - 'build/**'
+      - 'desktop/**'
+      - 'apps/agentdrived/src/main.rs'
+      - 'tests/dashboard/desktop-smoke.cjs'
 jobs:
   package:
     strategy:
@@ -24,9 +27,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
       - name: Install macOS build dependencies
         if: runner.os == 'macOS'
-        run: brew install libslirp pkgconf
+        run: |
+          brew install libslirp pkgconf
+          npm install --global pnpm@11.1.3
       - name: Build and install the host package
         shell: bash
         run: |
@@ -36,6 +44,18 @@ jobs:
           tar -xzf agentdrive-*.tar.gz -C "$RUNNER_TEMP"
           LANG=zh_CN.UTF-8 "$RUNNER_TEMP"/agentdrive-*/install.sh "$RUNNER_TEMP/drive bin"
           for program in agentdrive agentdrived geesefs; do "$RUNNER_TEMP/drive bin/$program" --version; done
+      - name: Open the packaged dashboard
+        shell: bash
+        run: |
+          npm ci --prefix tests/dashboard
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            ditto -x -k target/dist/AgentDrive-*.zip "$RUNNER_TEMP/desktop"
+            node tests/dashboard/desktop-smoke.cjs "$RUNNER_TEMP/desktop/AgentDrive.app/Contents/MacOS/AgentDrive"
+          else
+            sudo apt-get update
+            sudo apt-get install -y ./target/dist/AgentDrive-*.deb xvfb
+            xvfb-run -a node tests/dashboard/desktop-smoke.cjs /usr/bin/agentdrive-desktop
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: agentdrive-${{ matrix.platform }}-${{ runner.arch }}

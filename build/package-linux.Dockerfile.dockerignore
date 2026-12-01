@@ -16,6 +16,10 @@
 !sandbox/**
 !docs
 !docs/sandbox.md
+!desktop
+!desktop/**
+desktop/dist
+desktop/out
 **/target
 **/.cache
 **/node_modules

@@ -17,9 +17,16 @@ cd csgdrive
 make -j "$(getconf _NPROCESSORS_ONLN)" package
 ```
 
-打包需要 Rust stable、C 编译器、Make 和 Python 3。Mac 需要 Xcode Command Line Tools 和 `brew install libslirp pkgconf`。在 Mac 或 ARM Linux 上生成 Linux 包需要支持 `linux/amd64` 的 Docker Buildx。Linux x86_64 本机构建需要 libcap-ng 和 libseccomp 的开发包，在 Debian 或 Ubuntu 上可以执行 `sudo apt-get install libcap-ng-dev libseccomp-dev`。仅打包 macOS 时可指定 `PACKAGE_PLATFORMS=macos`。
+本机打包需要 Rust stable、C 编译器、Make、Python 3、Node.js 24 和 pnpm 11.1.3（可使用 `npm install -g pnpm@11.1.3` 安装）。Mac 需要 Xcode Command Line Tools 和 `brew install libslirp pkgconf`。在 Mac 或 ARM Linux 上生成 Linux 包需要支持 `linux/amd64` 的 Docker Buildx。Linux x86_64 本机构建需要 libcap-ng 和 libseccomp 的开发包，在 Debian 或 Ubuntu 上可以执行 `sudo apt-get install libcap-ng-dev libseccomp-dev fakeroot`。仅打包 macOS 时可指定 `PACKAGE_PLATFORMS=macos`。
 
-安装包和对应的 SHA-256 文件位于 `target/dist/`。将所需平台的两个文件复制到目标主机的空目录，在该目录中校验并安装。
+桌面应用与命令行工具都输出到 `target/dist/`。
+
+- **macOS** 解压 `AgentDrive-*-macos-*.zip`，把 `AgentDrive.app` 移到「应用程序」并打开。当前构建使用本机临时签名。
+- **Linux x86_64** 在 Debian 或 Ubuntu 中执行 `sudo apt install ./AgentDrive-*-linux-amd64.deb`，从应用菜单打开 AgentDrive。
+
+桌面应用会启动包内的 `agentdrived`，在系统分配的本机端口打开 Drive Dashboard，退出时等待服务保存数据。首次启动会显示需要处理的挂载依赖，之后可以在「帮助」菜单中再次检查，或复制供 MCP 客户端使用的地址。桌面配置和数据保存在 Electron 用户数据目录的 `drive/` 下。可用 `AGENTDRIVE_DESKTOP_CONFIG` 指向已有配置，或在 `drive/sandbox.json` 中配置 Sandbox。使用已有配置时应先退出正在使用该数据目录的服务。
+
+命令行安装包和对应的 SHA-256 文件位于 `target/dist/`。将所需平台的两个文件复制到目标主机的空目录，在该目录中校验并安装。
 
 ```sh
 shasum -a 256 -c *.sha256  # Linux 也可以使用 sha256sum -c *.sha256

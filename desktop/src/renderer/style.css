@@ -1,0 +1,8 @@
+:root { font: 16px/1.5 system-ui, sans-serif; color-scheme: light dark; }
+body { margin: 0; }
+main { display: grid; min-height: 100vh; place-items: center; }
+section { max-width: 38rem; padding: 2rem; }
+h1 { font-size: 1.6rem; }
+code { overflow-wrap: anywhere; }
+p { white-space: pre-line; }
+a { color: LinkText; }

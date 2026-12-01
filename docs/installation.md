@@ -17,9 +17,16 @@ Run the following from the repository root. A Mac builds a macOS archive for its
 make -j "$(getconf _NPROCESSORS_ONLN)" package
 ```
 
-Packaging requires stable Rust, a C compiler, Make and Python 3. On macOS install the Xcode Command Line Tools and run `brew install libslirp pkgconf`. Building the Linux archive on macOS or ARM Linux requires Docker Buildx with `linux/amd64` support. A native Linux build needs the libcap-ng and libseccomp development packages (`sudo apt-get install libcap-ng-dev libseccomp-dev` on Debian or Ubuntu). To build only the macOS archive, set `PACKAGE_PLATFORMS=macos`.
+Native packaging requires stable Rust, a C compiler, Make, Python 3, Node.js 24 and pnpm 11.1.3 (`npm install -g pnpm@11.1.3`). On macOS install the Xcode Command Line Tools and run `brew install libslirp pkgconf`. Building the Linux archive on macOS or ARM Linux requires Docker Buildx with `linux/amd64` support. A native Linux build needs the libcap-ng and libseccomp development packages (`sudo apt-get install libcap-ng-dev libseccomp-dev fakeroot` on Debian or Ubuntu). To build only the macOS archive, set `PACKAGE_PLATFORMS=macos`.
 
-Copy the archive for the destination host and its SHA-256 file from `target/dist/` into an empty directory on that host. Verify and install it from that directory.
+The desktop app and command-line tools are written to `target/dist/`.
+
+- **macOS**. Unzip `AgentDrive-*-macos-*.zip`, move `AgentDrive.app` into Applications and open it. The build uses an ad hoc signature.
+- **Linux x86_64**. On Debian or Ubuntu, run `sudo apt install ./AgentDrive-*-linux-amd64.deb`, then launch AgentDrive from the applications menu.
+
+The desktop app starts its bundled `agentdrived` on a loopback port assigned by the OS. It opens the Drive Dashboard and waits for the daemon to save data when quitting. It shows mount setup instructions on first use when needed. The Help menu can repeat the check and copy the MCP address. Desktop data and configuration are stored under `drive/` in Electron’s user data directory. Set `AGENTDRIVE_DESKTOP_CONFIG` to use an existing configuration after stopping the service using it. To enable Sandbox, configure `drive/sandbox.json`.
+
+For the command-line tools, copy the archive for the destination host and its SHA-256 file from `target/dist/` into an empty directory on that host. Verify and install it from that directory.
 
 ```sh
 shasum -a 256 -c *.sha256  # On Linux, sha256sum -c *.sha256 also works.

@@ -32,6 +32,9 @@ enum Command {
     Serve {
         #[arg(long)]
         config: PathBuf,
+        /// Report the bound dashboard URL on stdout and shut down when the parent closes stdin.
+        #[arg(long)]
+        desktop: bool,
         /// Serve branch objects over S3 on this private address.
         #[arg(long)]
         drive_s3_listen: Option<SocketAddr>,
@@ -63,6 +66,7 @@ async fn run(arguments: Arguments) -> Result<()> {
         }
         Command::Serve {
             config,
+            desktop,
             drive_s3_listen,
             drive_s3_admin_port,
         } => {
@@ -70,6 +74,7 @@ async fn run(arguments: Arguments) -> Result<()> {
                 ConfigStore::open(&config)?,
                 drive_s3_listen,
                 drive_s3_admin_port,
+                desktop,
             )
             .await
         }
@@ -79,6 +84,7 @@ async fn serve(
     settings: Arc<ConfigStore>,
     s3_listen: Option<SocketAddr>,
     s3_admin_port: Option<u16>,
+    desktop: bool,
 ) -> Result<()> {
     let config = settings.startup();
     let local = Arc::new(LocalBackend::open(&config.data_dir)?);
@@ -109,6 +115,15 @@ async fn serve(
         runtime: tokio::runtime::Handle::current(),
     }))?;
     let cancellation = CancellationToken::new();
+    if desktop {
+        let parent_closed = cancellation.clone();
+        std::thread::Builder::new()
+            .name("desktop-parent".into())
+            .spawn(move || {
+                let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+                parent_closed.cancel();
+            })?;
+    }
     let shutdown = cancellation.clone();
     let signal = tokio::spawn(async move {
         shutdown_signal().await;
@@ -194,6 +209,14 @@ async fn serve(
     let s3_guard = s3_shutdown.clone().drop_guard();
     let mut s3 = tokio::spawn(endpoints.serve(s3_shutdown));
     engine.restore_native_mounts().await?;
+    if desktop {
+        use std::io::Write;
+        let ready = serde_json::json!({
+            "type": "ready", "pid": std::process::id(),
+            "url": format!("http://{address}"), "version": env!("CARGO_PKG_VERSION")
+        });
+        writeln!(std::io::stdout().lock(), "{ready}")?;
+    }
     tracing::info!(endpoint = %format!("http://{address}/mcp"), location = %engine.runtime.location, "AgentDrive is ready");
     let mut workers = tokio::task::JoinSet::new();
     #[cfg(any(target_os = "linux", target_os = "macos"))]
