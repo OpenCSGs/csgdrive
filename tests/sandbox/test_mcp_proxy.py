@@ -23,6 +23,7 @@ class ProxyTest(unittest.TestCase):
 
                 def guest():
                     with server.accept()[0] as connection:
+                        connection.settimeout(5)
                         handshake = bytearray()
                         while not handshake.endswith(b'\n'):
                             handshake.extend(connection.recv(1))
