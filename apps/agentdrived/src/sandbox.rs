@@ -1,4 +1,11 @@
+#[cfg_attr(target_os = "linux", path = "sandbox/linux.rs")]
+#[cfg_attr(target_os = "macos", path = "sandbox/macos.rs")]
+mod host;
+#[cfg(target_os = "linux")]
 mod kernel;
+use host::SandboxNetwork;
+#[cfg(all(test, target_os = "macos"))]
+mod macos_tests;
 mod proxy;
 mod shutdown;
 mod templates;
@@ -7,7 +14,7 @@ use agentdrive_ports::*;
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::json;
-use std::{collections::BTreeMap, net::Ipv4Addr, path::PathBuf, process::Stdio, sync::Arc};
+use std::{collections::BTreeMap, path::PathBuf, process::Stdio, sync::Arc};
 use templates::TemplateConfig;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -33,69 +40,21 @@ pub struct Config {
     #[serde(default)]
     pub networks: Vec<SandboxNetwork>,
 }
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SandboxNetwork {
-    pub tap: String,
-    pub guest_ip: Ipv4Addr,
-    pub gateway: Ipv4Addr,
-    pub dns: Vec<Ipv4Addr>,
+fn network_args(
+    guest_ip: std::net::Ipv4Addr,
+    gateway: std::net::Ipv4Addr,
+    dns: &[std::net::Ipv4Addr],
+) -> String {
+    let servers = dns
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(" agentdrive.ip={guest_ip}/30 agentdrive.gateway={gateway} agentdrive.dns={servers}")
 }
-impl SandboxNetwork {
-    fn validate(&self) -> Result<()> {
-        let guest = u32::from(self.guest_ip);
-        let gateway = u32::from(self.gateway);
-        if self.tap.is_empty()
-            || self.tap.len() > 15
-            || !self
-                .tap
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
-            || guest & !3 != gateway & !3
-            || guest == gateway
-            || !(1..=2).contains(&(guest & 3))
-            || !(1..=2).contains(&(gateway & 3))
-            || self.dns.is_empty()
-        {
-            return Err(Error::invalid(
-                "Sandbox network requires a valid TAP, two hosts in one /30 subnet and DNS servers",
-            ));
-        }
-        Ok(())
-    }
-    fn kernel_args(&self) -> String {
-        let dns = self
-            .dns
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
-        format!(
-            " agentdrive.ip={}/30 agentdrive.gateway={} agentdrive.dns={dns}",
-            self.guest_ip, self.gateway
-        )
-    }
-}
+
 fn default_max_instances() -> usize {
     2
-}
-impl Config {
-    fn check_capacity(&self, memory_gib: u32) -> Result<()> {
-        let info = std::fs::read_to_string("/proc/meminfo")?;
-        let available = info
-            .lines()
-            .find(|line| line.starts_with("MemAvailable:"))
-            .and_then(|line| line.split_whitespace().nth(1))
-            .and_then(|value| value.parse::<u64>().ok())
-            .unwrap_or(0);
-        if available < (u64::from(memory_gib) + 1) * 1024 * 1024 {
-            return Err(Error::new(
-                ErrorCode::CapacityExceeded,
-                format!("Sandbox requires {memory_gib} GiB of memory plus 1 GiB of host reserve"),
-            ));
-        }
-        Ok(())
-    }
 }
 #[derive(Debug)]
 struct Instance {
@@ -150,17 +109,7 @@ impl NativeSandbox {
                 return Err(Error::invalid("模板标识重复"));
             }
         }
-        for (index, network) in config.networks.iter().enumerate() {
-            network.validate()?;
-            if config.networks[..index].iter().any(|other| {
-                other.tap == network.tap
-                    || (u32::from(other.guest_ip) & !3) == (u32::from(network.guest_ip) & !3)
-            }) {
-                return Err(Error::invalid(
-                    "Sandbox networks must use distinct TAPs and subnets",
-                ));
-            }
-        }
+        host::validate_networks(&config.networks)?;
         std::fs::create_dir_all(&config.directory)?;
         #[cfg(unix)]
         {
@@ -308,9 +257,8 @@ impl SandboxRuntime for NativeSandbox {
         {
             return Ok(instance.status.clone());
         }
-        let mode = kernel::HostMode::detect(std::path::Path::new("/sys/module"))?;
-        let kernel = self.boot_kernel(&template, mode)?;
-        tracing::info!(sandbox = %id, ?mode, kernel = %kernel.display(), "Sandbox kernel selected");
+        let kernel = host::select_kernel(&self.configured_kernel(&template))?;
+        tracing::info!(sandbox = %id, kernel = %kernel.display(), "Sandbox kernel selected");
         let mut active = 0;
         let mut occupied = Vec::new();
         for instance in instances.values_mut() {
@@ -339,8 +287,23 @@ impl SandboxRuntime for NativeSandbox {
                     })?,
             )
         };
-        self.config.check_capacity(template.memory_gib)?;
+        if host::available_bytes()? < (u64::from(template.memory_gib) + 1) << 30 {
+            return Err(Error::new(
+                ErrorCode::CapacityExceeded,
+                format!(
+                    "Sandbox requires {} GiB of memory plus 1 GiB of host reserve",
+                    template.memory_gib
+                ),
+            ));
+        }
         let directory = self.config.directory.join(&id);
+        let socket_name = if template.profile == "ubuntu-csgclaw" {
+            "vsock.sock_18081"
+        } else {
+            "vsock.sock"
+        };
+        std::os::unix::net::SocketAddr::from_pathname(directory.join(socket_name))
+            .map_err(|_| Error::invalid("Sandbox directory is too long for Unix sockets"))?;
         tokio::fs::create_dir_all(&directory).await?;
         tokio::fs::write(
             directory.join("template.json"),
@@ -350,41 +313,32 @@ impl SandboxRuntime for NativeSandbox {
         self.step(&id, "prepare_disk").await;
         let disk = directory.join("ubuntu.ext4");
         if !disk.exists() {
-            let result = Command::new("cp")
-                .args(["--reflink=auto", "--sparse=always", "--"])
+            let temporary = directory.join("ubuntu.ext4.partial");
+            let result = Command::new("/bin/cp")
+                .args(host::COPY_FLAGS)
                 .arg(&template.image)
-                .arg(&disk)
+                .arg(&temporary)
+                .kill_on_drop(true)
                 .status()
                 .await?;
             if !result.success() {
                 return Err(Error::new(ErrorCode::Io, "Unable to prepare Sandbox disk"));
             }
+            tokio::fs::rename(temporary, &disk).await?;
         }
         let vsock = directory.join("vsock.sock");
+        #[cfg(target_os = "linux")]
         if vsock.exists() {
             tokio::fs::remove_file(&vsock).await?;
         }
-        let mut cmdline =
-            "console=ttyS0 root=/dev/vda rw init=/usr/local/bin/guest-init.sh".to_owned();
-        if let Some(slot) = network_slot {
-            let network = &self.config.networks[slot];
-            let flags = tokio::fs::read_to_string(format!("/sys/class/net/{}/flags", network.tap))
-                .await
-                .map_err(|_| {
-                    Error::new(
-                        ErrorCode::Unavailable,
-                        "Sandbox TAP is missing; run prepare-network.sh",
-                    )
-                })?;
-            if u32::from_str_radix(flags.trim().trim_start_matches("0x"), 16).unwrap_or(0) & 1 == 0
-            {
-                return Err(Error::new(
-                    ErrorCode::Unavailable,
-                    "Sandbox TAP is down; run prepare-network.sh",
-                ));
-            }
-            cmdline.push_str(&network.kernel_args());
-        }
+        let mut cmdline = format!(
+            "console={} root=/dev/vda rw rootwait init=/usr/local/bin/guest-init.sh",
+            host::CONSOLE
+        );
+        let network = match network_slot {
+            Some(slot) => Some(self.config.networks[slot].configure(&mut cmdline).await?),
+            None => None,
+        };
         let mut config = json!({
             "cpus":{"boot_vcpus":template.vcpus,"max_vcpus":template.vcpus},"memory":{"size":u64::from(template.memory_gib)*1024*1024*1024,"shared":true},
             "payload":{"kernel":kernel,"cmdline":cmdline},
@@ -393,8 +347,8 @@ impl SandboxRuntime for NativeSandbox {
             "fs":[{"tag":"workspace","socket":"","backendfs_config":{"shared_dir":request.binding.path,"read_only":false,"writeback":false}}],
             "vsock":{"cid":3,"socket":vsock}
         });
-        if let Some(slot) = network_slot {
-            config["net"] = json!([{"tap":self.config.networks[slot].tap, "num_queues":2}]);
+        if let Some(network) = network {
+            config["net"] = json!([network]);
         }
         if template.profile == "ubuntu-csgclaw" {
             let state = self
@@ -683,7 +637,7 @@ mod tests {
     #[tokio::test]
     async fn guest_handshake_preserves_coalesced_ready_and_flush_responses() {
         use tokio::io::AsyncReadExt;
-        let root = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir_in("/tmp").unwrap();
         let runtime = deletion_runtime(root.path());
         for (port, payload) in [(7001, "{\"ready\":true}\n"), (7002, "{\"flushed\":true}\n")] {
             let id = BranchId::new().to_string();
@@ -839,6 +793,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn existing_sandbox_selects_host_kernel_without_changing_template_or_disk() {
         let root = tempfile::tempdir().unwrap();
@@ -866,7 +821,8 @@ mod tests {
         ] {
             let template = runtime.resolve_template(&branch, None).await.unwrap();
             assert_eq!(
-                runtime.boot_kernel(&template, mode).unwrap(),
+                mode.select_kernel(&runtime.configured_kernel(&template))
+                    .unwrap(),
                 deployed.join(name)
             );
             assert_eq!(template.version, "saved-version");
@@ -991,32 +947,6 @@ mod tests {
         std::os::unix::fs::symlink(root.path(), &directory).unwrap();
         assert!(runtime.delete(&id).await.is_err());
         assert!(root.path().exists());
-    }
-
-    #[test]
-    fn network_requires_distinct_hosts_in_the_same_subnet() {
-        let mut network = SandboxNetwork {
-            tap: "adsb0".into(),
-            guest_ip: "172.30.80.2".parse().unwrap(),
-            gateway: "172.30.80.1".parse().unwrap(),
-            dns: vec!["223.5.5.5".parse().unwrap()],
-        };
-        assert!(network.validate().is_ok());
-        assert!(
-            network
-                .kernel_args()
-                .contains("agentdrive.ip=172.30.80.2/30")
-        );
-        network.gateway = network.guest_ip;
-        assert!(network.validate().is_err());
-        network.gateway = "172.30.80.5".parse().unwrap();
-        assert!(network.validate().is_err());
-        network.gateway = "172.30.80.1".parse().unwrap();
-        network.guest_ip = "172.30.80.3".parse().unwrap();
-        assert!(network.validate().is_err());
-        network.guest_ip = "172.30.80.2".parse().unwrap();
-        network.tap = "../eth0".into();
-        assert!(network.validate().is_err());
     }
 
     #[tokio::test]

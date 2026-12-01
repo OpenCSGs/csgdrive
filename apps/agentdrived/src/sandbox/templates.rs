@@ -85,17 +85,13 @@ impl TemplateConfig {
     }
 }
 impl NativeSandbox {
-    pub(super) fn boot_kernel(
-        &self,
-        template: &TemplateConfig,
-        mode: super::kernel::HostMode,
-    ) -> Result<PathBuf> {
+    pub(super) fn configured_kernel(&self, template: &TemplateConfig) -> PathBuf {
         // 实例保留系统盘和模板版本，启动内核采用当前部署配置。
         let configured = self
             .configured_templates()
             .into_iter()
             .find(|item| item.id == template.id);
-        mode.select_kernel(configured.as_ref().unwrap_or(template).kernel.as_path())
+        configured.as_ref().unwrap_or(template).kernel.clone()
     }
     pub(super) fn configured_templates(&self) -> Vec<TemplateConfig> {
         let mut templates = vec![TemplateConfig {

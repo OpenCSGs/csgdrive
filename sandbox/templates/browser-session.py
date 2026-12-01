@@ -75,6 +75,7 @@ def ensure():
 
 
 if __name__ == '__main__':
+    os.environ['CHROME_DESKTOP'] = 'chromium.desktop'
     os.environ['CHROME_DEVEL_SANDBOX'] = '/opt/chromium/chrome_sandbox'
     if '--version' in sys.argv or '--help' in sys.argv:
         os.execv(BINARY, [BINARY] + sys.argv[1:])

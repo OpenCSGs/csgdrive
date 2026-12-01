@@ -1,8 +1,10 @@
 FROM agentdrive-ubuntu:local
 USER root
-COPY .cache/csgclaw-release.tar.gz /tmp/csgclaw.tar.gz
-RUN echo '80083df3224a5d9727c43ce86e580a998a5009f37f1d8446aee487eaf6ae9b97  /tmp/csgclaw.tar.gz' | sha256sum -c - \
-    && tar -xzf /tmp/csgclaw.tar.gz -C /opt && rm /tmp/csgclaw.tar.gz \
+ARG TARGETARCH
+COPY .cache/csgclaw-${TARGETARCH}.tar.gz /tmp/csgclaw-${TARGETARCH}.tar.gz
+COPY assistant/checksums /tmp/csgclaw-checksums
+RUN cd /tmp && sha256sum --check --ignore-missing csgclaw-checksums \
+    && tar -xzf /tmp/csgclaw-${TARGETARCH}.tar.gz -C /opt && rm /tmp/csgclaw-${TARGETARCH}.tar.gz \
     && ln -s /opt/csgclaw/bin/csgclaw /usr/local/bin/csgclaw
 COPY guest-init.sh guest-helper.py browser-session.py desktop_environment.py desktop_mcp.py /usr/local/bin/
 COPY assistant/assistant-mcp.py assistant/assistant-service.py /usr/local/bin/
