@@ -9,6 +9,28 @@ git clone https://github.com/GatewayJ/agentdrive.git
 cd agentdrive
 ```
 
+## 打包和安装
+
+在仓库根目录执行以下命令。Mac 会生成本机 CPU 架构的 macOS 安装包和 Linux x86_64 安装包。Linux x86_64 主机会生成本机安装包。
+
+```sh
+make -j "$(getconf _NPROCESSORS_ONLN)" package
+```
+
+打包需要 Rust stable、C 编译器、Make 和 Python 3。Mac 需要 Xcode Command Line Tools 和 `brew install libslirp pkgconf`。在 Mac 或 ARM Linux 上生成 Linux 包需要支持 `linux/amd64` 的 Docker Buildx。Linux x86_64 本机构建需要 libcap-ng 和 libseccomp 的开发包，在 Debian 或 Ubuntu 上可以执行 `sudo apt-get install libcap-ng-dev libseccomp-dev`。仅打包 macOS 时可指定 `PACKAGE_PLATFORMS=macos`。
+
+安装包和对应的 SHA-256 文件位于 `target/dist/`。将所需平台的两个文件复制到目标主机的空目录，在该目录中校验并安装。
+
+```sh
+shasum -a 256 -c *.sha256  # Linux 也可以使用 sha256sum -c *.sha256
+tar -xzf agentdrive-*.tar.gz
+./agentdrive-*/install.sh
+```
+
+安装脚本默认将 CLI、守护进程、Sandbox worker 和 GeeseFS 安装到 `~/.local/bin`，也可传入目标目录。脚本会提示 macFUSE 的安装和系统批准方式，或根据 Linux 包管理器显示 FUSE 3 安装命令，并检查 `/dev/fuse` 的访问权限。管理员按需执行提示中的命令。
+
+安装后可以执行 `agentdrived init` 和 `agentdrived serve`。需要桌面 Sandbox 时，请保留解压目录里的 `sandbox/templates/`，按包内 `docs/sandbox.md` 构建 Ubuntu 系统盘并配置内核和已安装的 worker 路径。
+
 ## 构建
 
 需要 Rust stable（声明的最低版本为 1.90）、用于编译内置 SQLite 的 C 编译器，以及 GNU Make。构建任务通过 Make 的 jobserver 管理并行度。

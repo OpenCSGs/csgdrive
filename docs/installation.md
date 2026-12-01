@@ -9,6 +9,28 @@ git clone https://github.com/GatewayJ/agentdrive.git
 cd agentdrive
 ```
 
+## Package and install
+
+Run the following from the repository root. A Mac builds a macOS archive for its CPU and a Linux x86_64 archive. A Linux x86_64 host builds its native archive.
+
+```sh
+make -j "$(getconf _NPROCESSORS_ONLN)" package
+```
+
+Packaging requires stable Rust, a C compiler, Make and Python 3. On macOS install the Xcode Command Line Tools and run `brew install libslirp pkgconf`. Building the Linux archive on macOS or ARM Linux requires Docker Buildx with `linux/amd64` support. A native Linux build needs the libcap-ng and libseccomp development packages (`sudo apt-get install libcap-ng-dev libseccomp-dev` on Debian or Ubuntu). To build only the macOS archive, set `PACKAGE_PLATFORMS=macos`.
+
+Copy the archive for the destination host and its SHA-256 file from `target/dist/` into an empty directory on that host. Verify and install it from that directory.
+
+```sh
+shasum -a 256 -c *.sha256  # On Linux, sha256sum -c *.sha256 also works.
+tar -xzf agentdrive-*.tar.gz
+./agentdrive-*/install.sh
+```
+
+The installer copies the CLI, daemon, Sandbox worker and GeeseFS into `~/.local/bin` or a directory passed as its argument. It explains how to install and approve macFUSE, or suggests the FUSE 3 command for the local Linux package manager and checks access to `/dev/fuse`. Run any administrative commands separately.
+
+Use the installed `agentdrived` for `init` and `serve`. For a desktop Sandbox, keep the extracted `sandbox/templates/` and follow the bundled `docs/sandbox.md` to build the Ubuntu disk and configure the kernel and installed worker path.
+
 ## Build
 
 Use Rust stable (minimum declared version 1.90), a C compiler for bundled SQLite, and GNU Make. Build jobs use Make's jobserver.
