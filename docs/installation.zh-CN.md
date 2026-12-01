@@ -5,8 +5,8 @@
 下载仓库并进入目录：
 
 ```sh
-git clone https://github.com/GatewayJ/agentdrive.git
-cd agentdrive
+git clone https://github.com/OpenCSGs/csgdrive.git
+cd csgdrive
 ```
 
 ## 打包和安装
