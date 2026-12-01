@@ -40,6 +40,39 @@ clean:
 install-geesefs:
 	sh build/install-geesefs.sh "$(or $(BINDIR),$(HOME)/.local/bin)"
 
+HOST_OS := $(shell uname -s)
+PACKAGE_PLATFORMS ?= $(if $(filter Darwin,$(HOST_OS)),macos linux,linux)
+PACKAGE_DIR ?= $(CURDIR)/target/dist
+LINUX_BUILD_IMAGE ?= rust:1-bookworm
+
+.PHONY: package package-macos package-linux package-linux-docker package-native package-binaries
+package: $(addprefix package-,$(PACKAGE_PLATFORMS))
+
+ifeq ($(HOST_OS),Darwin)
+package-macos: package-native
+else
+package-macos:
+	@echo "Building the macOS worker requires Apple's SDK. Run 'make package' on a Mac to build both packages." >&2; exit 1
+endif
+ifeq ($(HOST_OS)-$(shell uname -m),Linux-x86_64)
+package-linux: package-native
+else ifneq ($(filter Darwin Linux,$(HOST_OS)),)
+package-linux: package-linux-docker
+else
+package-linux:
+	@echo "Build these packages on macOS or Linux." >&2; exit 1
+endif
+
+package-linux-docker:
+	@docker info >/dev/null 2>&1 || { echo "Start Docker with linux/amd64 support to build the Linux package. On a Mac, use PACKAGE_PLATFORMS=macos to build only the macOS package." >&2; exit 1; }
+	docker buildx build --platform linux/amd64 --build-arg "RUST_IMAGE=$(LINUX_BUILD_IMAGE)" \
+		--output "type=local,dest=$(abspath $(PACKAGE_DIR))" -f build/package-linux.Dockerfile .
+package-binaries:
+	+$(CARGO) build --release --locked -p agentdrive -p agentdrived
+package-native: package-binaries sandbox-worker
+	$(PYTHON) build/package.py "$(or $(CARGO_TARGET_DIR),target)/release" \
+		"$(or $(CARGO_TARGET_DIR),$(if $(filter Darwin,$(HOST_OS)),target,sandbox/worker/target))/release/agentdrive-sandbox-worker" "$(PACKAGE_DIR)"
+
 .PHONY: sandbox-worker sandbox-template-tests
 ifeq ($(shell uname -s),Darwin)
 APPLE_WORKER := $(or $(CARGO_TARGET_DIR),target)/release/agentdrive-sandbox-worker

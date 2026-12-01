@@ -1,0 +1,57 @@
+"""Assemble a native AgentDrive host package from release binaries."""
+
+import hashlib
+import platform
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+
+def package(release, worker, output):
+    os_name = {"Darwin": "macos", "Linux": "linux"}[platform.system()]
+    machine = platform.machine()
+    arch = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "amd64"}[machine]
+    version = subprocess.check_output([release / "agentdrive", "--version"], text=True).split()[-1]
+    name = f"agentdrive-{version}-{os_name}-{arch}"
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output) as temporary:
+        staging = Path(temporary)
+        root = staging / name
+        binaries = root / "bin"
+        binaries.mkdir(parents=True)
+        for binary in [release / "agentdrive", release / "agentdrived", worker]:
+            shutil.copy2(binary, binaries / binary.name)
+        subprocess.run(["sh", "build/install-geesefs.sh", binaries], check=True)
+        shutil.copyfile("build/install-package.sh", root / "install.sh")
+        (root / "install.sh").chmod(0o755)
+        (root / "platform").write_text(f"{os_name}-{arch}\n")
+        shutil.copy("LICENSE", root)
+        (root / "licenses").mkdir()
+        shutil.copy("build/GeeseFS-LICENSE", root / "licenses")
+        if os_name == "linux":
+            for license_file in Path("sandbox/hypervisor").glob("LICENSE-*"):
+                shutil.copy(license_file, root / "licenses")
+        # Include guest build inputs, without local image archives or dependency caches.
+        shutil.copytree("sandbox/templates", root / "sandbox/templates",
+                        ignore=shutil.ignore_patterns(".cache", "node_modules", "__pycache__", ".DS_Store", ".gitignore"))
+        (root / "docs").mkdir()
+        shutil.copy("docs/sandbox.md", root / "docs")
+        archive = staging / f"{name}.tar.gz"
+        with tarfile.open(archive, "w:gz", compresslevel=4) as tar:
+            tar.add(root, arcname=name)
+        digest = hashlib.sha256()
+        with archive.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        checksum = staging / (archive.name + ".sha256")
+        checksum.write_text(f"{digest.hexdigest()}  {archive.name}\n")
+        archive.replace(output / archive.name)
+        checksum.replace(output / checksum.name)
+        print(f"Created {output / archive.name}\nExtract the archive and run ./install.sh to install Drive and check FUSE.")
+
+
+if __name__ == "__main__":
+    package(*map(Path, sys.argv[1:]))

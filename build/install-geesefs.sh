@@ -12,7 +12,11 @@ esac
 mkdir -p "$dest"
 tmp=$(mktemp "$dest/.geesefs.XXXXXXXX")
 trap 'rm -f "$tmp"' EXIT
-curl --fail --location --retry 3 --output "$tmp" "https://github.com/yandex-cloud/geesefs/releases/download/v0.43.9/geesefs-$asset"
+if [ -n "${GEESEFS_BINARY:-}" ]; then
+    cp "$GEESEFS_BINARY" "$tmp"
+else
+    curl --fail --location --retry 3 --output "$tmp" "https://github.com/yandex-cloud/geesefs/releases/download/v0.43.9/geesefs-$asset"
+fi
 if command -v sha256sum >/dev/null; then
     actual=$(sha256sum < "$tmp")
 else
