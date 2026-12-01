@@ -9,6 +9,8 @@ async function run() {
   try {
     for (const first of [true, false]) {
       const desktop = await _electron.launch({ executablePath: process.argv[2], args: ['--user-data-dir=' + profile] });
+      let closed = false;
+      desktop.on('close', () => { closed = true; });
       try {
         const page = await desktop.firstWindow();
         await page.waitForFunction(() => location.protocol === 'http:' || document.querySelector('a[href="#continue"], a[href="#retry"]'));
@@ -29,7 +31,7 @@ async function run() {
         await desktop.close();
         await assert.rejects(fetch(origin + '/api/workspaces', { signal: AbortSignal.timeout(2000) }));
       } finally {
-        if (desktop.process().exitCode === null) await desktop.close();
+        if (!closed) await desktop.close();
       }
     }
     console.log('Packaged dashboard, workspace persistence and daemon shutdown passed.');

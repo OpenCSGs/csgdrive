@@ -14,8 +14,11 @@ module.exports = {
     asar: true, prune: false, icon: icon + (mac ? ".icns" : ".png"),
     extraResource: [process.env.AGENTDRIVE_PACKAGE_BACKEND],
     ignore: (file) => Boolean(file) && !/^\/(dist(?:\/|$)|package\.json$)/.test(file),
-    osxSign: mac ? { identity: "-", identityValidation: false, hardenedRuntime: false,
-      preAutoEntitlements: false, ignore: (file) => file.includes("/Resources/backend/") } : undefined,
+    osxSign: mac ? { identity: "-", identityValidation: false, continueOnError: false,
+      preAutoEntitlements: false, ignore: (file) => file.includes("/Resources/backend/"),
+      optionsForFile: (file) => file.endsWith(".app")
+        ? { entitlements: path.join(__dirname, "resources", "macos-adhoc.plist"), timestamp: "none" } : {},
+    } : undefined,
   },
   makers: mac ? [{ name: "@electron-forge/maker-zip" }] : [{
     name: "@electron-forge/maker-deb",

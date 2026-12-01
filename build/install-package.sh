@@ -27,16 +27,16 @@ if [ "$os-$arch" != "$expected" ]; then
 fi
 if [ "$#" -gt 1 ]; then echo "Usage: $0 [--check | bin-directory]" >&2; exit 2; fi
 if [ "${1:-}" != --check ]; then
-bindir=${1:-"$HOME/.local/bin"}
-mkdir -p "$bindir"
-for file in agentdrive agentdrived agentdrive-sandbox-worker geesefs; do
-    install -m 755 "$root/bin/$file" "$bindir/$file"
-done
-say "Installed Drive in $bindir." "Drive 已安装到 ${bindir}。"
-case ":$PATH:" in
-    *":$bindir:"*) ;;
-    *) say "Add $bindir to PATH for your terminal and agentdrived." "请把 $bindir 加入终端和 agentdrived 的 PATH。" ;;
-esac
+    bindir=${1:-"$HOME/.local/bin"}
+    mkdir -p "$bindir"
+    for file in agentdrive agentdrived agentdrive-sandbox-worker geesefs; do
+        install -m 755 "$root/bin/$file" "$bindir/$file"
+    done
+    say "Installed Drive in $bindir." "Drive 已安装到 ${bindir}。"
+    case ":$PATH:" in
+        *":$bindir:"*) ;;
+        *) say "Add $bindir to PATH for your terminal and agentdrived." "请把 $bindir 加入终端和 agentdrived 的 PATH。" ;;
+    esac
 fi
 
 if [ "$os" = macos ]; then
@@ -46,11 +46,11 @@ if [ "$os" = macos ]; then
     fi
     if [ ! -c /dev/macfuse0 ]; then
         say "If macOS requests approval for macFUSE, allow it in System Settings > Privacy & Security and restart when prompted." \
-        "如果 macOS 提示批准 macFUSE，请在「系统设置 → 隐私与安全性」中允许，并按系统提示重新启动。"
+            "如果 macOS 提示批准 macFUSE，请在「系统设置 → 隐私与安全性」中允许，并按系统提示重新启动。"
     fi
-    if ! command -v brew >/dev/null 2>&1 && [ ! -e /opt/homebrew/opt/libslirp/lib/libslirp.0.dylib ] && [ ! -e /usr/local/opt/libslirp/lib/libslirp.0.dylib ]; then
-    say "The Sandbox worker uses Homebrew libslirp. Install it with brew install libslirp if needed." \
-        "Sandbox worker 需要 Homebrew 的 libslirp。缺少时请执行 brew install libslirp。"
+    if [ ! -e /opt/homebrew/opt/libslirp/lib/libslirp.0.dylib ] && [ ! -e /usr/local/opt/libslirp/lib/libslirp.0.dylib ]; then
+        say "The Sandbox worker uses Homebrew libslirp. Install it with brew install libslirp if needed." \
+            "Sandbox worker 需要 Homebrew 的 libslirp。缺少时请执行 brew install libslirp。"
     fi
 else
     if ! command -v fusermount3 >/dev/null 2>&1; then
