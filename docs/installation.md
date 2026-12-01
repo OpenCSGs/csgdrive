@@ -5,8 +5,8 @@
 Clone the repository and enter its directory:
 
 ```sh
-git clone https://github.com/GatewayJ/agentdrive.git
-cd agentdrive
+git clone https://github.com/OpenCSGs/csgdrive.git
+cd csgdrive
 ```
 
 ## Package and install

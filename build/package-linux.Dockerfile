@@ -4,7 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libcap-ng-dev l
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    make -j "$(nproc)" package PACKAGE_PLATFORMS=linux PACKAGE_DIR=/dist
+    rustc --version && make -j "$(nproc)" package PACKAGE_PLATFORMS=linux PACKAGE_DIR=/dist
 
 FROM scratch
 COPY --from=builder /dist/ /
