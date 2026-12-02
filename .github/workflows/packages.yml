@@ -98,6 +98,25 @@ jobs:
           $app = "$env:LOCALAPPDATA/Programs/AgentDrive/app"
           $dependency = Get-Content build/winfsp.json -Raw | ConvertFrom-Json
           if ((Get-FileHash "$app/resources/backend/drivers/winfsp.msi").Hash -ne $dependency.sha256) { throw 'Bundled WinFsp checksum mismatch' }
+          $shortcut = "$env:APPDATA/Microsoft/Windows/Start Menu/Programs/AgentDrive/Install WinFsp.lnk"
+          $helper = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
+          if ($helper -ne (Get-Item "$app/resources/backend/drivers/Install WinFsp.exe").FullName) { throw 'Incorrect WinFsp retry shortcut' }
+          $logs = "$env:LOCALAPPDATA/AgentDrive/logs/winfsp"
+          function Test-DriverSetup($exe, $expected, $msiLog) {
+            $before = @(Get-ChildItem $logs -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object FullName)
+            $run = Start-Process -FilePath $exe -ArgumentList '/S' -Wait -PassThru
+            if ($run.ExitCode -notin $expected) { throw "WinFsp returned $($run.ExitCode)" }
+            $new = @(Get-ChildItem $logs -Filter '*.log' | Where-Object { $_.FullName -notin $before })
+            $summary = @($new | Where-Object Name -NotLike '*.msi.log')
+            if ($summary.Count -ne 1 -or (Get-Content $summary[0].FullName -Raw) -notmatch "Result: $($run.ExitCode)\b") { throw 'Missing WinFsp result log' }
+            if ($msiLog -and !($new | Where-Object { $_.Name -like '*.msi.log' -and $_.Length -gt 0 })) { throw 'Missing verbose MSI log' }
+          }
+          $missing = Join-Path $env:RUNNER_TEMP 'WinFsp without MSI.exe'
+          Copy-Item $helper $missing
+          Test-DriverSetup $missing @(2) $false
+          Test-DriverSetup $helper @(0, 1641, 3010) $true
+          $driver = (Get-ItemProperty 'HKLM:/SOFTWARE/WOW6432Node/WinFsp').InstallDir
+          if (!(Test-Path "$driver/bin/winfsp-x64.dll")) { throw 'WinFsp runtime missing after setup' }
           foreach ($exe in 'agentdrive', 'agentdrived', 'rclone') {
             & "$app/resources/backend/bin/$exe.exe" --version
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

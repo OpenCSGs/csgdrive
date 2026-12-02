@@ -39,6 +39,8 @@ async function run() {
         }
         const response = await page.request.get(origin + '/api/workspaces');
         assert.ok((await response.json()).some((entry) => entry.name === 'Desktop smoke'));
+        await page.getByRole('link', { name: 'OpenCSG Drive' }).click();
+        await page.getByLabel('S3 地址', { exact: true }).waitFor();
         const exiting = desktop.waitForEvent('close', { timeout: 30_000 });
         const deferred = await desktop.evaluate(({ app }) => {
           const results = [];

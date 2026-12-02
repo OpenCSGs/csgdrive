@@ -28,8 +28,8 @@ VIAddVersionKey "LegalCopyright" "OpenCSG"
 
 LangString DriverPrompt ${LANG_ENGLISH} "Branch mounts need WinFsp. Install the included driver now? Windows will ask for administrator permission. You can also choose Install WinFsp in the AgentDrive Start menu folder later."
 LangString DriverPrompt ${LANG_SIMPCHINESE} "挂载分支需要 WinFsp。现在安装随附的驱动吗？Windows 会请求管理员授权。也可以稍后在开始菜单的 AgentDrive 文件夹中选择 Install WinFsp。"
-LangString DriverFailed ${LANG_ENGLISH} "WinFsp installation did not finish. You can retry from the AgentDrive Start menu folder."
-LangString DriverFailed ${LANG_SIMPCHINESE} "WinFsp 安装未完成。可以在开始菜单的 AgentDrive 文件夹中重新安装。"
+LangString DriverFailed ${LANG_ENGLISH} "Could not start the WinFsp setup helper. Reinstall AgentDrive and retry."
+LangString DriverFailed ${LANG_SIMPCHINESE} "无法启动 WinFsp 安装程序。请重新安装 AgentDrive 后重试。"
 LangString NeedX64 ${LANG_ENGLISH} "AgentDrive requires a 64-bit Windows installation that runs x64 applications."
 LangString NeedX64 ${LANG_SIMPCHINESE} "AgentDrive 需要能够运行 x64 应用的 64 位 Windows 系统。"
 
@@ -47,7 +47,7 @@ Section
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\AgentDrive"
   CreateShortcut "$SMPROGRAMS\AgentDrive\AgentDrive.lnk" "$INSTDIR\app\AgentDrive.exe"
-  CreateShortcut "$SMPROGRAMS\AgentDrive\Install WinFsp.lnk" "$SYSDIR\msiexec.exe" '/i "$INSTDIR\app\resources\backend\drivers\winfsp.msi"'
+  CreateShortcut "$SMPROGRAMS\AgentDrive\Install WinFsp.lnk" "$INSTDIR\app\resources\backend\drivers\Install WinFsp.exe"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "AgentDrive"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "OpenCSG"
@@ -63,15 +63,9 @@ Section
   offer:
     MessageBox MB_YESNO|MB_ICONQUESTION "$(DriverPrompt)" IDNO done
     ClearErrors
-    ExecShellWait "runas" "$SYSDIR\msiexec.exe" '/i "$INSTDIR\app\resources\backend\drivers\winfsp.msi" /passive /norestart' SW_SHOWNORMAL $0
-    IfErrors incomplete
-    StrCmp $0 0 done
-    StrCmp $0 3010 reboot incomplete
-  reboot:
-    SetRebootFlag true
-    Goto done
-  incomplete:
-    MessageBox MB_ICONINFORMATION "$(DriverFailed)"
+    ExecWait '"$INSTDIR\app\resources\backend\drivers\Install WinFsp.exe"' $0
+    IfErrors 0 done
+    MessageBox MB_ICONEXCLAMATION "$(DriverFailed)"
   done:
 SectionEnd
 

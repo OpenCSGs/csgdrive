@@ -147,7 +147,7 @@ if (!app.requestSingleInstanceLock()) {
           const { response } = await dialog.showMessageBox({ message: "挂载依赖", detail: detail || "依赖检查通过。",
             buttons: canInstall ? ["安装 WinFsp", "关闭"] : ["关闭"], cancelId: canInstall ? 1 : 0 });
           if (canInstall && response === 0) {
-            const error = await shell.openPath(path.join(root, "drivers", "winfsp.msi"));
+            const error = await shell.openPath(path.join(root, "drivers", "Install WinFsp.exe"));
             if (error) dialog.showErrorBox("无法打开 WinFsp 安装程序", error);
           }
         } },
