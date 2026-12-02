@@ -5,7 +5,9 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 
-export async function initializeBackend(root: string, directory: string) {
+import { bundledSandbox } from "./bundled-sandbox";
+
+export async function initializeBackend(root: string, directory: string, preparing?: () => Promise<void>) {
   const config = process.env.AGENTDRIVE_DESKTOP_CONFIG || path.join(directory, "agentdrive.json");
   const bin = path.join(root, "bin");
   const executable = path.join(bin, "agentdrived");
@@ -14,7 +16,10 @@ export async function initializeBackend(root: string, directory: string) {
   }
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: [bin, process.env.PATH].filter(Boolean).join(path.delimiter) };
   const sandbox = path.join(directory, "sandbox.json");
-  if (!env.AGENTDRIVE_SANDBOX_CONFIG && existsSync(sandbox)) env.AGENTDRIVE_SANDBOX_CONFIG = sandbox;
+  if (!env.AGENTDRIVE_SANDBOX_CONFIG) {
+    const selected = existsSync(sandbox) ? sandbox : await bundledSandbox(root, directory, config, preparing);
+    if (selected) env.AGENTDRIVE_SANDBOX_CONFIG = selected;
+  }
   return { executable, config, env };
 }
 

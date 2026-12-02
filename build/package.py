@@ -10,11 +10,16 @@ import tarfile
 import tempfile
 from pathlib import Path
 
+from csgclaw_bundle import bundle_worker_libraries, package_guest
+
 
 def package(release, worker, output, desktop):
     os_name = {"Darwin": "macos", "Linux": "linux"}[platform.system()]
     machine = platform.machine()
     arch = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "amd64"}[machine]
+    guest = os.environ.get("CSGCLAW_TEMPLATE_DIR") if desktop and os_name == "macos" else None
+    if guest and (arch != "arm64" or not Path(guest).is_dir()):
+        raise ValueError("Set CSGCLAW_TEMPLATE_DIR to a prebuilt Apple Silicon CSGClaw guest directory")
     version = subprocess.check_output([release / "agentdrive", "--version"], text=True).split()[-1]
     name = f"agentdrive-{version}-{os_name}-{arch}"
     output.mkdir(parents=True, exist_ok=True)
@@ -56,6 +61,12 @@ def package(release, worker, output, desktop):
         print(f"Created {output / archive.name}\nExtract the archive and run ./install.sh to install Drive and check host dependencies.")
         if desktop:
             backend = root.rename(staging / "backend")
+            if guest:
+                source = Path(guest)
+                package_guest(source, backend / "sandbox")
+                if (source / "kernel-source").is_dir():
+                    shutil.copytree(source / "kernel-source", backend / "licenses/linux-kernel")
+                bundle_worker_libraries(backend)
             env = {**os.environ, "AGENTDRIVE_PACKAGE_BACKEND": str(backend.resolve()),
                    "AGENTDRIVE_PACKAGE_OUTPUT": str(output.resolve()), "AGENTDRIVE_PACKAGE_VERSION": version}
             subprocess.run(["pnpm", "install", "--frozen-lockfile"], cwd="desktop", check=True)

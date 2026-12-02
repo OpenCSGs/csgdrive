@@ -113,7 +113,9 @@ async function render(updateTree = true) {
   await historyList.show(snapshot, branch);
   if (focusId) document.getElementById(focusId)?.focus({preventScroll:true});
 }
-async function refresh(force=false) {
+async function refresh(force=false, automatic=false) {
+  const selecting = () => automatic && document.getSelection()?.type === 'Range';
+  if (selecting()) return;
   if (loading && !force) return;
   clearTimeout(remoteTimer);
   const request = ++generation; loading = true; $('refresh').disabled = true;
@@ -123,7 +125,7 @@ async function refresh(force=false) {
       catalogError = error; return api('/api/workspaces');
     }) : api('/api/workspaces');
     const [listed] = await Promise.allSettled([listing, isSettings() ? settingsPage.load() : null]);
-    if (request !== generation) return;
+    if (request !== generation || selecting()) return;
     if (listed.status === 'rejected') throw listed.reason;
     discoverWorkspaces = false;
     const workspaces = listed.value;
@@ -134,7 +136,7 @@ async function refresh(force=false) {
     if (isSettings()) { settingsPage.setWorkspaces(workspaces, workspace); return; }
     if (location.pathname === '/sandboxes') {
       await sandboxesPage.load(workspaces.find(item => item.id === workspace) || null);
-      if (request !== generation) return;
+      if (request !== generation || selecting()) return;
       $('updated').textContent = `${new Date().toLocaleTimeString('zh-CN', {hour12:false})} 已刷新`;
       $('connection').textContent = '已连接本地服务';
       return;
@@ -145,14 +147,14 @@ async function refresh(force=false) {
     else {
       const archive = isArchive();
       const data = await api(`/api/workspaces/${encodeURIComponent(workspace)}${archive ? '/archive' : ''}`);
-      if (request !== generation) return;
+      if (request !== generation || selecting()) return;
       if (archive) { $('workspace-name').textContent = data.workspace.name; archivePage.show(data); }
       else {
         snapshot = data; $('workspace-name').textContent = data.status.workspace.name;
         if (location.pathname === '/mounts') { mountsPage.show(data); await relationshipsView.show({...data.status, branches:data.branches}); }
         else if (location.pathname === '/branches') branchesPage.show(data);
         else await render();
-        if (request !== generation) return;
+        if (request !== generation || selecting()) return;
       }
     }
     const remoteError = catalogError || (!isArchive() && snapshot?.remote_error);
@@ -162,10 +164,10 @@ async function refresh(force=false) {
     const remoteRefresh = !isArchive() && snapshot?.remote_refresh;
     if (remoteRefresh?.refreshing) $('updated').textContent += ' · 正在更新远端信息';
     if (remoteRefresh?.last_success_ns) $('updated').textContent += ` · 远端观察 ${new Date(remoteRefresh.last_success_ns / 1e6).toLocaleTimeString('zh-CN',{hour12:false})}`;
-    if (remoteRefresh?.refreshing && !document.hidden) remoteTimer = setTimeout(refreshPage, 1000);
+    if (remoteRefresh?.refreshing && !document.hidden) remoteTimer = setTimeout(refreshAutomatically, 1000);
     $('connection').textContent = '已连接本地服务';
   } catch (error) {
-    if (request !== generation) return;
+    if (request !== generation || selecting()) return;
     $('error').textContent = error.message; $('error').hidden = false; $('connection').textContent = '连接需要检查';
   } finally { if (request === generation) { loading = false; $('refresh').disabled = false; $('app').classList.remove('is-loading'); $('main-content').setAttribute('aria-busy', 'false'); } }
 }
@@ -225,6 +227,7 @@ function isArchive() { return location.pathname === '/archive' || location.pathn
 function isDrive() { return location.pathname === '/opencsg-drive'; }
 function isSettings() { return location.pathname === '/settings'; }
 async function refreshPage() { await refresh(); }
+function refreshAutomatically() { if (!document.hidden) void refresh(false, true); }
 function clearWorkspace() {
   snapshot = null;
   historyList.clear(); revisionViewer.clear(); branchFileViewer.clear(); archivePage.clear(); relationshipsView.clear(); mountsPage.clear(); branchesPage.clear(); mergesView.clear();
@@ -264,4 +267,4 @@ for (const id of ['versions-tab','merges-tab']) $(id).addEventListener('keydown'
 $('refresh').addEventListener('click', async () => { discoverWorkspaces = true; await refreshPage(); if (isArchive()) archivePage.refresh(); });
 if (location.pathname === '/') history.replaceState(null,'','/archive'+location.search);
 showPage();
-setInterval(() => { if (!document.hidden) refreshPage(); },2000);
+setInterval(refreshAutomatically, 2000);

@@ -28,7 +28,9 @@ pub struct Config {
     #[serde(default)]
     pub templates: Vec<TemplateConfig>,
     pub worker: PathBuf,
+    #[serde(default)]
     pub kernel: PathBuf,
+    #[serde(default)]
     pub image: PathBuf,
     pub directory: PathBuf,
     pub mount_root: PathBuf,
@@ -75,15 +77,15 @@ impl NativeSandbox {
         if service_port == 0 {
             return Err(Error::invalid("助手访问端口必须有效"));
         }
-        for path in [&config.worker, &config.image] {
-            if !path.is_absolute() || !path.is_file() {
-                return Err(Error::invalid(
-                    "Sandbox worker and image must be existing absolute paths",
-                ));
-            }
+        if !config.worker.is_absolute() || !config.worker.is_file() {
+            return Err(Error::invalid(
+                "Sandbox worker must be an existing absolute path",
+            ));
         }
-        if !config.kernel.is_absolute() {
-            return Err(Error::invalid("Sandbox 内核必须使用绝对路径"));
+        if config.image.as_os_str().is_empty() != config.kernel.as_os_str().is_empty() {
+            return Err(Error::invalid(
+                "Sandbox image and kernel must be configured together",
+            ));
         }
         if !config.directory.is_absolute()
             || !config.mount_root.is_absolute()
@@ -102,12 +104,15 @@ impl NativeSandbox {
                 "Sandbox MCP proxy must be an existing absolute path",
             ));
         }
-        let mut template_ids = std::collections::BTreeSet::from([default_sandbox_template()]);
-        for template in &config.templates {
+        let mut template_ids = std::collections::BTreeSet::new();
+        for template in config.configured_templates() {
             template.validate()?;
             if !template_ids.insert(template.id.clone()) {
                 return Err(Error::invalid("模板标识重复"));
             }
+        }
+        if template_ids.is_empty() {
+            return Err(Error::invalid("Sandbox requires at least one template"));
         }
         host::validate_networks(&config.networks)?;
         std::fs::create_dir_all(&config.directory)?;
@@ -175,14 +180,14 @@ impl SandboxRuntime for NativeSandbox {
 
     async fn template(&self) -> Result<Option<SandboxTemplate>> {
         Ok(Some(
-            self.configured_templates()[0]
+            self.config.configured_templates()[0]
                 .describe(&self.config)
                 .await?,
         ))
     }
     async fn templates(&self) -> Result<Vec<SandboxTemplate>> {
         let mut result = Vec::new();
-        for template in self.configured_templates() {
+        for template in self.config.configured_templates() {
             result.push(template.describe(&self.config).await?);
         }
         Ok(result)
@@ -531,14 +536,12 @@ impl SandboxRuntime for NativeSandbox {
                     return Err(Error::invalid("Sandbox directory escapes its root"));
                 }
                 let mut protected = vec![
-                    self.config.image.clone(),
-                    self.config.kernel.clone(),
                     self.config.worker.clone(),
                     self.config.mount_root.clone(),
                     self.config.novnc_dir.clone(),
                 ];
                 protected.extend(self.config.mcp_proxy.clone());
-                for template in self.configured_templates() {
+                for template in self.config.configured_templates() {
                     protected.extend([
                         template.kernel.with_file_name("vmlinux-bm"),
                         template.kernel.with_file_name("vmlinux-pvm"),
@@ -729,6 +732,31 @@ mod tests {
                 .is_some()
         );
         runtime.force_stop(&id).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn standalone_template_is_the_default() {
+        let root = tempfile::tempdir().unwrap();
+        let mut config = deletion_runtime(root.path()).config;
+        std::fs::write(&config.worker, "").unwrap();
+        std::fs::create_dir(&config.novnc_dir).unwrap();
+        std::fs::write(&config.image, "assistant").unwrap();
+        config.templates.push(TemplateConfig {
+            id: "ubuntu-csgclaw".into(),
+            version: "v1".into(),
+            profile: "ubuntu-csgclaw".into(),
+            image: std::mem::take(&mut config.image),
+            kernel: std::mem::take(&mut config.kernel),
+            vcpus: 3,
+            memory_gib: 2,
+            disk_gib: 16,
+        });
+        let runtime = NativeSandbox::open(config, 17421).unwrap();
+        assert_eq!(runtime.templates().await.unwrap().len(), 1);
+        assert_eq!(
+            runtime.resolve_template("new", None).await.unwrap().id,
+            "ubuntu-csgclaw"
+        );
     }
 
     #[tokio::test]
