@@ -70,8 +70,8 @@
           </section>
           <section id="shares" hidden><div class="panel"><h2>我分享的</h2><div id="sent"></div></div><div class="panel"><h2>分享给我的</h2><div id="received"></div></div></section>
           <section class="panel" id="mount" hidden><div class="panel-head"><h2><span data-icon="drive"></span>目录挂载</h2><button id="copy" type="button">复制命令</button></div>
-            <p id="mount-path"></p><label class="mode">挂载权限<select id="mount-mode" aria-label="挂载权限"><option value="r">r · 只读</option><option value="rw">rw · 读写</option></select></label>
-            <pre><code id="command"></code></pre><p class="note">在可以访问上述 IAM 和 S3 地址的终端执行。需要 curl 和 jq。macOS 使用 rclone 和系统 NFS 客户端，Linux 使用 GeeseFS 和 FUSE。</p>
+            <p id="mount-path"></p><label class="mode">终端<select id="mount-shell"><option value="sh">macOS / Linux shell</option><option value="powershell">Windows PowerShell</option></select></label><label class="mode">挂载权限<select id="mount-mode" aria-label="挂载权限"><option value="r">r · 只读</option><option value="rw">rw · 读写</option></select></label>
+            <pre><code id="command"></code></pre><p class="note">在可以访问上述 IAM 和 S3 地址的终端执行。请安装 rclone。macOS 和 Linux 的命令使用 curl 和 jq。macOS 使用系统 NFS 客户端，Linux 需要 FUSE 3，Windows 需要 WinFsp。</p>
           </section>
         </section>
         <dialog id="drive-file-dialog" aria-labelledby="drive-file-name">

@@ -6,7 +6,7 @@
 
 CSGClaw 的登录回调使用当前实例的 `csgclaw.<工作区>.<分支>.localhost:<AgentDrive 端口>` 地址。AgentDrive 写入实例的助手启动信息，启动脚本通过 CSGClaw 的 `--endpoint` 参数传入地址；已有实例的旧回调配置会被启动参数覆盖。更换 AgentDrive 端口后重新启动 Sandbox 即可更新。STG 登录沿用相同代理入口。
 
-Linux x86_64 需要启用 KVM 或 PVM 并安装 FUSE 3。Mac 需要 macOS 12 或以上版本、支持虚拟化的 CPU。macOS 使用 rclone 和系统 NFS 客户端，Linux 使用 GeeseFS。默认模板启动需要 9 GiB 可用内存。构建模板使用 Docker。每个实例使用 4 vCPU、8 GiB 内存和 16 GiB 按需分配的系统磁盘。默认同时运行两个实例，可以通过 `max_instances` 调整数量。
+Linux x86_64 需要启用 KVM 或 PVM 并安装 FUSE 3。Mac 需要 macOS 12 或以上版本、支持虚拟化的 CPU。macOS 使用 rclone 和系统 NFS 客户端，Linux 使用 rclone 和 FUSE 3。默认模板启动需要 9 GiB 可用内存。构建模板使用 Docker。每个实例使用 4 vCPU、8 GiB 内存和 16 GiB 按需分配的系统磁盘。默认同时运行两个实例，可以通过 `max_instances` 调整数量。
 
 ## 桌面使用
 

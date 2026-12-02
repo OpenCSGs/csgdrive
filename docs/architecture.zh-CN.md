@@ -14,7 +14,7 @@
 | `drive-s3`、`drive-s3-store` | S3 请求、分段上传、挂载别名、写入模式和分支写锁 |
 | `agentdrive-s3` | 文件内容上传、下载和校验 |
 | `agentdrive-opencsg` | Codes 文件内容传输、分块校验和可选 XNet |
-| `agentdrive-platform` | Linux 的 GeeseFS 挂载、macOS 的 rclone NFS 挂载、Windows 的 WinFsp 驱动、受目录范围限制的主机文件访问和时钟 |
+| `agentdrive-platform` | 使用 rclone 的 Linux FUSE、macOS NFS 和 Windows WinFsp 挂载、受目录范围限制的主机文件访问和时钟 |
 | `agentdrive-mcp` | 具有明确类型的工具、本地 HTTP 路由、Dashboard 与设置接口、客户端和 stdio 转发 |
 | `agentdrive-test-support` | 可控时钟、挂载和存储测试替代对象、服务中断和确认丢失的故障注入 |
 | `agentdrived` / `agentdrive` | 守护进程生命周期和命令行客户端 |
@@ -91,10 +91,9 @@ HTTP 工作区展示模块 `mcp/workspace_view` 通过 `WorkspaceApi::status` �
 
 ```mermaid
 flowchart TD
-    Mount["GeeseFS / rclone nfsmount"] --> Gateway[drive-s3] --> Branch[engine/branch_objects]
+    Mount["rclone mount / nfsmount"] --> Gateway[drive-s3] --> Branch[engine/branch_objects]
     Branch --> State
-    WinFsp --> Files[engine/files: 文件语义与权限]
-    Files --> State[LocalStateStore: 查询与原子提交]
+    Files[engine/files: 文件语义与权限] --> State[LocalStateStore: 查询与原子提交]
     Files --> Working[WorkingTreeStore: 工作文件读写]
     Files --> Content[ContentResolver: 内容获取与验证]
     Revision[engine/revisions: 保存与持久性] --> State
@@ -130,9 +129,9 @@ SQLite 在修改节点的同一个事务中更新 `branch_node_views` 的 inode 
 
 对象上传在一个 `ReplicaService` 内共享四个传输许可，每个对象使用流式接口。失败会停止安排后续对象，并等待已经安排的传输完成清理、释放许可，并保留可重试的同步任务；调用方不会发布依赖不完整的 BranchRef。新增依赖和当前远端引用之外的对象继续执行完整性验证；当前远端 branch 引用保留的公共不可变子树可以直接复用。
 
-## 自动协作
+## 本机分支挂载
 
-Linux 和 macOS 的挂载驱动通过本机网关绑定 bucket 别名，然后在指定目录启动 GeeseFS（Linux）或 rclone nfsmount（macOS）。外部 S3 客户端和挂载工具 共用工作区引擎。Windows 的 WinFsp 通过 `FileSystem` 接口调用引擎。本机 SQLite 保存分支信息，WinFsp 的远端写权限申请与恢复使用条件更新。
+本机挂载为每个分支绑定分配一个 S3 bucket 别名。rclone 使用该别名读写分支，多个目录可以同时挂载同一个可写分支。保存和切换分支时，守护进程等待 rclone 完成文件上传。
 
 ## 配置生命周期
 
@@ -170,7 +169,7 @@ object ID 使用 SHA-256 对域分隔标记、格式版本、对象类型和内�
 
 缓存清理读取一致的保留引用，在没有独占对象锁的情况下遍历对象。每批最多删除 32 个对象，删除前尝试取得独占锁，并重新核对 branch 根、同步任务、保留版本、历史索引、合并候选内容和 pin。写入正在进行或引用发生变化时，清理等待后续执行。删除过程中再次检查读取租约与远端确认状态，每个受影响目录每批同步一次。容量计算使用实际删除的字节数，读取租约阻止删除某个对象时，继续处理后续可回收对象。同一时刻仅运行一个清理任务。
 
-生命周期控制依次执行挂载变更、恢复、合并应用、所有权交接和取消操作。文件句柄携带挂载和分支的 generation，generation 变化后会拒绝旧句柄。一个挂载路径只能有一个活动关联，一个分支最多具有一个可写挂载。
+生命周期控制依次执行挂载变更、恢复、合并应用、所有权交接和取消操作。文件句柄携带挂载和分支的 generation，generation 变化后会拒绝旧句柄。每个挂载路径对应一个活动关联，多个路径可以关联同一个可写分支。
 
 每个状态目录持久保存一个 `location_id`，因此 `workspace_selections(workspace, branch)` 表示当前 location 对每个工作区的分支选择。创建工作区时选择根分支。其他 location 首次可写挂载时，从 `Workspace.initial_revision` 对应根分支的最新发布工作根对象创建自有分支，并在同一个事务中保存分支和选择。重复连接、卸载、更改挂载路径和重启均复用这份选择；`branch_switch` 显式修改选择。同一个 principal 的匹配请求共用现有挂载关联，Agent 连接结束后仍保留该关联。
 

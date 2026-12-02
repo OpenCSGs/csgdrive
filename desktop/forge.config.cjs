@@ -23,8 +23,8 @@ module.exports = {
   makers: mac ? [{ name: "@electron-forge/maker-zip" }] : [{
     name: "@electron-forge/maker-deb",
     config: { options: { bin: "agentdrive-desktop", name: "agentdrive-desktop", productName: "AgentDrive",
-      icon: icon + ".png", categories: ["Development"], recommends: ["fuse3"],
-      depends: ["libcap-ng0", "libseccomp2"], homepage: "https://github.com/OpenCSGs/csgdrive" } },
+      icon: icon + ".png", categories: ["Development"],
+      depends: ["fuse3", "libcap-ng0", "libseccomp2"], homepage: "https://github.com/OpenCSGs/csgdrive" } },
   }],
   hooks: {
     packageAfterCopy: async (_config, buildPath) => {

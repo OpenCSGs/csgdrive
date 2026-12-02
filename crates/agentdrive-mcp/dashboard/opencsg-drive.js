@@ -124,11 +124,37 @@ function renderShares(id, grants, sent) {
 }
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 function mountCommand() {
-  const mode=$('mount-mode').value;
-  const resource=view.bucket + (view.prefix ? ':' + view.prefix : '');
+  const windows = $('mount-shell').value === 'powershell';
+  const readOnly = $('mount-mode').value === 'r';
+  // PowerShell recognizes typographic quotes as string delimiters too.
+  const literal = windows
+    ? value => "'" + value.replaceAll("'", "''").replace(/[‘’‚‛]/g, c => "' + [char]" + c.charCodeAt(0) + " + '") + "'"
+    : quote;
   const rclonePath = ':s3:' + view.bucket + (view.prefix ? '/' + view.prefix : '');
   const infoUrl = new URL(view.iam + '/opencsg/v1/getinfo');
   infoUrl.searchParams.set('user_id', view.user_id);
+  const remote = literal(rclonePath), endpoint = literal(view.s3);
+  const options = '--s3-provider Other --s3-env-auth --s3-force-path-style --s3-no-check-bucket --s3-directory-markers --s3-region us-east-1 --vfs-cache-mode writes --vfs-write-back 0s --dir-cache-time 1s' + (readOnly ? ' --read-only' : '');
+  if (windows) return [
+    '& {',
+    "  $ErrorActionPreference = 'Stop'",
+    '  $keys = (Invoke-RestMethod -Uri (' + literal(infoUrl.href) + ')).credentials',
+    "  if (!$keys.access_key_id -or !$keys.secret_access_key) { throw 'IAM returned incomplete S3 credentials' }",
+    "  $parent = Join-Path $HOME 'mnt'",
+    '  $mountDir = Join-Path $parent (' + literal(view.bucket) + ')',
+    '  [IO.Directory]::CreateDirectory($parent) | Out-Null',
+    '  $previousKey = $env:RCLONE_S3_ACCESS_KEY_ID',
+    '  $previousSecret = $env:RCLONE_S3_SECRET_ACCESS_KEY',
+    '  try {',
+    '    $env:RCLONE_S3_ACCESS_KEY_ID = $keys.access_key_id',
+    '    $env:RCLONE_S3_SECRET_ACCESS_KEY = $keys.secret_access_key',
+    '    rclone.exe mount (' + remote + ') $mountDir --config NUL --s3-endpoint (' + endpoint + ') ' + options,
+    '  } finally {',
+    '    $env:RCLONE_S3_ACCESS_KEY_ID = $previousKey',
+    '    $env:RCLONE_S3_SECRET_ACCESS_KEY = $previousSecret',
+    '  }',
+    '}'
+  ].join('\n');
   return [
     '(','  set -eu',
     '  keys=$(curl -fsS '+quote(infoUrl.href)+')',
@@ -137,10 +163,12 @@ function mountCommand() {
     '  export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY','  unset keys AWS_SESSION_TOKEN',
     '  mount_dir="$HOME/mnt"/'+quote(view.bucket),'  mkdir -p "$mount_dir"',
     '  case "$(uname -s)" in',
-    '    Darwin) rclone nfsmount '+quote(rclonePath)+' "$mount_dir" --config /dev/null --addr 127.0.0.1:0 -o locallocks --s3-provider Other --s3-env-auth --s3-force-path-style --s3-no-check-bucket --s3-directory-markers --s3-region us-east-1 --s3-endpoint '+quote(view.s3)+' --vfs-cache-mode writes --vfs-write-back 0s --dir-cache-time 1s'+(mode==='r'?' --read-only -o ro':'')+' ;;',
-    '    Linux) geesefs --no-detect --no-expire-multipart --region us-east-1 --endpoint '+quote(view.s3)+' -o '+(mode==='r'?'ro':'rw')+' '+quote(resource)+' "$mount_dir" ;;',
+    '    Darwin) set -- nfsmount --addr 127.0.0.1:0 -o locallocks'+(readOnly?' -o ro':'')+' ;;',
+    '    Linux) set -- mount ;;',
     '    *) echo "Supported platforms: macOS and Linux" >&2; exit 1 ;;',
-    '  esac',')'
+    '  esac',
+    '  rclone "$@" '+remote+' "$mount_dir" --config /dev/null --s3-endpoint '+endpoint+' '+options,
+    ')'
   ].join('\n');
 }
 function render() {
@@ -168,7 +196,8 @@ $('disconnect').onclick=()=>{
 page.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
 $('drive-refresh').onclick=()=>run(()=>browse(view.bucket,view.prefix,floor));
 $('more').onclick=()=>run(()=>browse(view.bucket,view.prefix,floor,true));
-$('mount-mode').onchange=()=>{$('command').textContent=mountCommand();};
+$('mount-shell').value = /Windows/i.test(navigator.userAgent) ? 'powershell' : 'sh';
+$('mount-shell').onchange = $('mount-mode').onchange=()=>{$('command').textContent=mountCommand();};
 $('copy').onclick=async()=>{try {await navigator.clipboard.writeText(mountCommand()); status('挂载命令已复制。');} catch {status('请选中命令并复制。');}};
 $('dismiss').onclick=()=>$('dialog').close();
 $('share-form').onsubmit=async e=>{

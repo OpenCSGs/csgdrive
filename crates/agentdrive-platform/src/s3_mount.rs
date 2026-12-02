@@ -1,12 +1,8 @@
-#[cfg(target_os = "linux")]
-#[path = "geesefs.rs"]
-mod platform;
-#[cfg(target_os = "macos")]
 #[path = "rclone.rs"]
-mod platform;
+mod rclone;
 use agentdrive_model::{AccessMode, Error, ErrorCode, MountBinding, Result};
 use agentdrive_ports::NativeMountState;
-use platform::{CLIENT, detach, mount_source};
+use rclone::{detach, mount_source, source_name};
 use std::{path::Path, process::Stdio, sync::OnceLock, time::Duration};
 use tokio::process::Command;
 
@@ -22,7 +18,9 @@ struct Gateway {
 }
 
 /// Until the kernel reports a mount, cancellation must also stop helper processes.
+#[cfg(unix)]
 struct MountStartup(Option<rustix::process::Pid>);
+#[cfg(unix)]
 impl Drop for MountStartup {
     fn drop(&mut self) {
         if let Some(pid) = self.0 {
@@ -35,9 +33,8 @@ fn alias(binding: &MountBinding) -> String {
     format!("drive-{}-{:x}", binding.id, binding.generation)
 }
 
-#[cfg(target_os = "macos")]
 pub(super) fn is_mount_point(path: &Path) -> Result<bool> {
-    Ok(mount_source(path)?.is_some())
+    Ok(mount_source(path)?.is_some_and(|source| !source.is_empty()))
 }
 
 impl Driver {
@@ -75,18 +72,15 @@ impl Driver {
             .gateway
             .get()
             .ok_or_else(|| Error::invalid("local S3 mount gateway is not configured"))?;
-        tokio::fs::create_dir_all(&binding.path).await?;
-        if tokio::fs::read_dir(&binding.path)
-            .await?
-            .next_entry()
-            .await?
-            .is_some()
-        {
-            return Err(Error::invalid("mount directory must be empty"));
-        }
         let bucket = alias(binding);
-        #[cfg(target_os = "macos")]
-        platform::stop_detached(binding, &bucket).await?;
+        rclone::stop_detached(binding, &bucket).await?;
+        if mount_source(&binding.path)?.is_some() {
+            return Err(Error::new(
+                ErrorCode::MountBusy,
+                "mount directory is in use",
+            ));
+        }
+        let placeholder = crate::mount_point::prepare(&binding.path)?;
         let response = gateway.client.post(format!("{}/mounts", gateway.admin_endpoint.trim_end_matches('/')))
             .json(&serde_json::json!({
                 "action": "bind_ids", "bucket": bucket, "workspace_id": binding.workspace,
@@ -102,15 +96,21 @@ impl Driver {
                 ),
             ));
         }
-        let mut child = platform::command(binding, &bucket, &gateway.endpoint)?
-            .env("AWS_ACCESS_KEY_ID", &gateway.access_key)
+        let mut cmd = rclone::command(binding, &bucket, &gateway.endpoint)?;
+        cmd.env("AWS_ACCESS_KEY_ID", &gateway.access_key)
             .env("AWS_SECRET_ACCESS_KEY", &gateway.secret_key)
             .env_remove("AWS_SESSION_TOKEN")
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .process_group(0)
+            .stdout(Stdio::null());
+        #[cfg(unix)]
+        cmd.process_group(0);
+        #[cfg(windows)]
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        let mut child = cmd
+            .kill_on_drop(true)
             .spawn()
-            .map_err(|e| Error::new(ErrorCode::Io, format!("start {CLIENT}: {e}")))?;
+            .map_err(|e| Error::new(ErrorCode::Io, format!("start rclone: {e}")))?;
+        #[cfg(unix)]
         let mut group = MountStartup(
             child
                 .id()
@@ -119,32 +119,51 @@ impl Driver {
         let startup = tokio::time::timeout(Duration::from_secs(20), async {
             loop {
                 if let Some(status) = child.try_wait()? {
-                    return Err(Error::new(ErrorCode::Io, format!("{CLIENT} exited before mounting (status {status}); check the daemon log")));
+                    return Err(Error::new(
+                        ErrorCode::Io,
+                        format!(
+                            "rclone exited before mounting (status {status}); check the daemon log"
+                        ),
+                    ));
                 }
-                if mount_source(&binding.path)?.as_deref() == Some(bucket.as_str()) {
+                if mount_source(&binding.path)?.as_deref() == Some(source_name(&bucket).as_str()) {
                     return Ok(());
                 }
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
-        }).await.unwrap_or_else(|_| Err(Error::new(ErrorCode::Unavailable,
-            format!("{CLIENT} mount timed out; check mount permissions and the daemon log"))));
+        })
+        .await
+        .unwrap_or_else(|_| {
+            Err(Error::new(
+                ErrorCode::Unavailable,
+                "rclone mount timed out; check mount permissions and the daemon log",
+            ))
+        });
         if let Err(error) = startup {
-            if child.id().is_none() {
-                group.0 = None;
+            #[cfg(unix)]
+            {
+                if child.id().is_none() {
+                    group.0 = None;
+                }
+                drop(group);
             }
-            drop(group);
+            let _ = child.start_kill();
             let _ = child.wait().await;
-            if mount_source(&binding.path)?.as_deref() == Some(bucket.as_str()) {
+            if mount_source(&binding.path)?.as_deref() == Some(source_name(&bucket).as_str()) {
                 detach(&binding.path, &alias(binding)).await?;
             }
             return Err(error);
         }
-        group.0 = None;
+        placeholder.mounted();
+        #[cfg(unix)]
+        {
+            group.0 = None;
+        }
         tokio::spawn(async move {
             if let Ok(status) = child.wait().await
                 && !status.success()
             {
-                tracing::warn!(%bucket, %status, client = CLIENT, "mount client stopped");
+                tracing::warn!(%bucket, %status, "rclone stopped");
             }
         });
         Ok(())
@@ -154,10 +173,10 @@ impl Driver {
         let Some(source) = mount_source(&binding.path)? else {
             return Ok(NativeMountState::Absent);
         };
-        if source != alias(binding) {
+        if source != source_name(&alias(binding)) {
             return Ok(NativeMountState::Unknown);
         }
-        if platform::disconnected(&binding.path, &source)? {
+        if rclone::disconnected(&binding.path, &alias(binding)).await? {
             return Ok(NativeMountState::Unknown);
         }
         Ok(NativeMountState::Mounted)
@@ -173,22 +192,23 @@ impl Driver {
                 "S3 branch mount is unavailable",
             ));
         }
-        let path = binding.path.clone();
-        tokio::task::spawn_blocking(move || -> std::io::Result<()> {
-            Ok(rustix::fs::fsync(std::fs::File::open(path)?)?)
-        })
-        .await
-        .map_err(|e| Error::new(ErrorCode::Io, e.to_string()))??;
-        #[cfg(target_os = "macos")]
-        platform::wait_for_uploads(&alias(binding)).await?;
+        #[cfg(unix)]
+        {
+            let path = binding.path.clone();
+            tokio::task::spawn_blocking(move || -> std::io::Result<()> {
+                Ok(rustix::fs::fsync(std::fs::File::open(path)?)?)
+            })
+            .await
+            .map_err(|e| Error::new(ErrorCode::Io, e.to_string()))??;
+        }
+        rclone::wait_for_uploads(&alias(binding)).await?;
         Ok(())
     }
 
     pub async fn unmount(&self, binding: &MountBinding) -> Result<()> {
         match self.status(binding).await? {
             NativeMountState::Absent => {
-                #[cfg(target_os = "macos")]
-                platform::stop_detached(binding, &alias(binding)).await?;
+                rclone::stop_detached(binding, &alias(binding)).await?;
                 return Ok(());
             }
             NativeMountState::Unknown => {
@@ -204,8 +224,8 @@ impl Driver {
 
     pub async fn detach_disconnected(&self, binding: &MountBinding) -> Result<bool> {
         let bucket = alias(binding);
-        if mount_source(&binding.path)?.as_deref() != Some(bucket.as_str())
-            || !platform::disconnected(&binding.path, &bucket)?
+        if mount_source(&binding.path)?.as_deref() != Some(source_name(&bucket).as_str())
+            || !rclone::disconnected(&binding.path, &bucket).await?
         {
             return Ok(false);
         }

@@ -1,8 +1,6 @@
 //! Native mounting and confined host directories.
-#[cfg(windows)]
-mod binding;
 mod directories;
-#[cfg(any(windows, test))]
+#[cfg(agentdrive_native_mount)]
 mod mount_point;
 mod native;
 

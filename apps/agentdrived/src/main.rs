@@ -191,15 +191,15 @@ async fn serve(
         credentials.1.clone(),
     )
     .await?;
-    let (endpoint, _admin_endpoint) = endpoints.local_addresses()?;
+    let (endpoint, admin_endpoint) = endpoints.local_addresses()?;
     if s3_listen.is_none() {
         local.remember_local_s3_port(endpoint.port())?;
     }
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     {
         driver.configure_s3_gateway(
             format!("http://{endpoint}"),
-            format!("http://{_admin_endpoint}"),
+            format!("http://{admin_endpoint}"),
             credentials.0,
             credentials.1,
         )?;
