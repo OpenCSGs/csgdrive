@@ -4,7 +4,10 @@ use reqwest::Client;
 use serde_json::json;
 use std::{
     collections::BTreeMap,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 #[tokio::test]
@@ -13,11 +16,7 @@ async fn shared_file_preview_and_conditional_edits() {
     let address = format!("http://{}", listener.local_addr().unwrap());
     let writes = Arc::new(AtomicUsize::new(0));
     let written = writes.clone();
-    let drive = Arc::new(Drive {
-        endpoints: BTreeMap::from([(address.clone(), address.clone())]),
-        http: Client::new(),
-    });
-    let app = routes().with_state(drive)
+    let app = routes().with_state(Client::new())
         .route("/opencsg/v1/getinfo", get(|Query(input): Query<BTreeMap<String,String>>| async move {
             let user = &input["user_id"];
             let grants = if user == "bob" { vec![] } else {
@@ -41,7 +40,7 @@ async fn shared_file_preview_and_conditional_edits() {
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let api = format!("{address}/api/opencsg-drive/file");
     let http = Client::new();
-    let params = |user: &str, path: &str| json!({"address":address,"user_id":user,"bucket":"bob","path":path});
+    let params = |user: &str, path: &str| json!({"address":address,"s3_address":address,"user_id":user,"bucket":"bob","path":path});
 
     for (user, writable) in [("bob", "true"), ("alice", "true"), ("carol", "false")] {
         let response = http
