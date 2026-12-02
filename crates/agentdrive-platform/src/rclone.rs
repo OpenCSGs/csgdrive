@@ -169,6 +169,14 @@ pub(super) async fn stop_detached(binding: &MountBinding, bucket: &str) -> Resul
 
 async fn stop_server(path: &Path, bucket: &str) -> Result<()> {
     let control = control::connect(bucket)?;
+    #[cfg(windows)]
+    let volume_attached = {
+        // WinFsp cancels volume I/O during teardown. Track the original host junction instead.
+        let original = host::junction_target(path)?;
+        move || Ok(original.is_some() && host::junction_target(path)? == original)
+    };
+    #[cfg(unix)]
+    let volume_attached = || Ok(mount_source(path)?.as_deref() == Some(bucket));
     #[cfg(unix)]
     let pid = {
         let info: serde_json::Value = control
@@ -193,7 +201,7 @@ async fn stop_server(path: &Path, bucket: &str) -> Result<()> {
             return Err(error);
         }
     }
-    wait_for_exit(path, bucket).await?;
+    wait_for_exit(bucket, volume_attached).await?;
     #[cfg(unix)]
     tokio::time::timeout(Duration::from_secs(20), async {
         while rustix::process::test_kill_process(pid) != Err(rustix::io::Errno::SRCH) {
@@ -207,11 +215,9 @@ async fn stop_server(path: &Path, bucket: &str) -> Result<()> {
     Ok(())
 }
 
-async fn wait_for_exit(path: &Path, bucket: &str) -> Result<()> {
+async fn wait_for_exit(bucket: &str, volume_attached: impl Fn() -> Result<bool>) -> Result<()> {
     tokio::time::timeout(Duration::from_secs(20), async {
-        while mount_source(path)?.as_ref() == Some(&source_name(bucket))
-            || control::running(bucket).await?
-        {
+        while volume_attached()? || control::running(bucket).await? {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         Ok(())

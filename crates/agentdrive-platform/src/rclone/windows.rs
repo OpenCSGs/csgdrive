@@ -1,9 +1,12 @@
 use super::*;
 use sha2::{Digest, Sha256};
+use std::io;
 use std::os::windows::{
     fs::{MetadataExt, OpenOptionsExt},
     io::AsRawHandle,
 };
+use std::path::PathBuf;
+use windows_sys::Win32::Foundation::ERROR_NOT_A_REPARSE_POINT;
 use windows_sys::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES,
     GetVolumeInformationByHandleW,
@@ -17,19 +20,35 @@ pub(in super::super) fn source_name(bucket: &str) -> String {
     )
 }
 
-#[allow(unsafe_code)]
-pub(in super::super) fn mount_source(path: &Path) -> Result<Option<String>> {
+// Read the junction on the host filesystem without opening the WinFsp volume.
+pub(super) fn junction_target(path: &Path) -> io::Result<Option<PathBuf>> {
     let meta = match std::fs::symlink_metadata(path) {
         Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
     };
     if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
         return Ok(None);
     }
-    // WinFsp directory mounts point directly to their NT volume device.
+    match std::fs::read_link(path) {
+        Ok(target) => Ok(Some(target)),
+        // The junction can disappear or become a regular directory between the two reads.
+        Err(e)
+            if e.kind() == io::ErrorKind::NotFound
+                || e.raw_os_error() == Some(ERROR_NOT_A_REPARSE_POINT as i32) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+#[allow(unsafe_code)]
+pub(in super::super) fn mount_source(path: &Path) -> Result<Option<String>> {
+    let Some(target) = junction_target(path)? else {
+        return Ok(None);
+    };
     // Do not follow user junctions or symbolic links into another directory.
-    let target = std::fs::read_link(path)?;
     let target = target.to_string_lossy();
     let volume = target
         .trim_end_matches('\\')
