@@ -1,1 +1,34 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0F172A"/><path d="m9 25 5-18h4l5 18h-4l-1-4h-5l-1 4zm5-8h3l-1.5-6z" fill="#FFFFFF"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 128 128">
+  <title>AgentDrive wheel</title>
+  <defs>
+    <linearGradient id="tire" x2=".7" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#33434b"/>
+      <stop offset=".58" stop-color="#18282f"/>
+      <stop offset="1" stop-color="#0e1b24"/>
+    </linearGradient>
+    <linearGradient id="alloy" x2=".65" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#e1f9ee"/>
+      <stop offset=".48" stop-color="#9ee8cd"/>
+      <stop offset="1" stop-color="#58bdab"/>
+    </linearGradient>
+    <path id="spoke" d="M58 58C57 48 58 35 66 26L78 29C69 36 66 46 67 58Z"/>
+    <path id="tread" d="m58 11 6-4"/>
+  </defs>
+  <circle cx="64" cy="64" r="59" fill="url(#tire)" stroke="#101f28" stroke-width="2"/>
+  <g fill="none" stroke="#97adad" opacity=".47" stroke-width="2" stroke-linecap="round">
+    <use xlink:href="#tread"/><use xlink:href="#tread" transform="rotate(30 64 64)"/>
+    <use xlink:href="#tread" transform="rotate(60 64 64)"/><use xlink:href="#tread" transform="rotate(90 64 64)"/>
+    <use xlink:href="#tread" transform="rotate(120 64 64)"/><use xlink:href="#tread" transform="rotate(150 64 64)"/>
+    <use xlink:href="#tread" transform="rotate(180 64 64)"/><use xlink:href="#tread" transform="rotate(210 64 64)"/>
+    <use xlink:href="#tread" transform="rotate(240 64 64)"/><use xlink:href="#tread" transform="rotate(270 64 64)"/>
+    <use xlink:href="#tread" transform="rotate(300 64 64)"/><use xlink:href="#tread" transform="rotate(330 64 64)"/>
+  </g>
+  <circle cx="64" cy="64" r="42" fill="#124846" stroke="url(#alloy)" stroke-width="8"/>
+  <g fill="url(#alloy)">
+    <use xlink:href="#spoke"/><use xlink:href="#spoke" transform="rotate(72 64 64)"/>
+    <use xlink:href="#spoke" transform="rotate(144 64 64)"/><use xlink:href="#spoke" transform="rotate(216 64 64)"/>
+    <use xlink:href="#spoke" transform="rotate(288 64 64)"/>
+  </g>
+  <circle cx="64" cy="64" r="12" fill="#152d32" stroke="#b8efdc" stroke-width="4"/>
+  <circle cx="64" cy="64" r="6" fill="#ffb467"/>
+</svg>
