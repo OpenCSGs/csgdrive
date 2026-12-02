@@ -126,6 +126,7 @@ const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 function mountCommand() {
   const mode=$('mount-mode').value;
   const resource=view.bucket + (view.prefix ? ':' + view.prefix : '');
+  const rclonePath = ':s3:' + view.bucket + (view.prefix ? '/' + view.prefix : '');
   const infoUrl = new URL(view.iam + '/opencsg/v1/getinfo');
   infoUrl.searchParams.set('user_id', view.user_id);
   return [
@@ -135,7 +136,11 @@ function mountCommand() {
     '  AWS_SECRET_ACCESS_KEY=$(printf "%s" "$keys" | jq -er '+quote('.credentials.secret_access_key')+')',
     '  export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY','  unset keys AWS_SESSION_TOKEN',
     '  mount_dir="$HOME/mnt"/'+quote(view.bucket),'  mkdir -p "$mount_dir"',
-    '  geesefs --no-detect --no-expire-multipart --region us-east-1 --endpoint '+quote(view.s3)+' -o '+(mode==='r'?'ro':'rw')+' '+quote(resource)+' "$mount_dir"',')'
+    '  case "$(uname -s)" in',
+    '    Darwin) rclone nfsmount '+quote(rclonePath)+' "$mount_dir" --config /dev/null --addr 127.0.0.1:0 -o locallocks --s3-provider Other --s3-env-auth --s3-force-path-style --s3-no-check-bucket --s3-directory-markers --s3-region us-east-1 --s3-endpoint '+quote(view.s3)+' --vfs-cache-mode writes --vfs-write-back 0s --dir-cache-time 1s'+(mode==='r'?' --read-only -o ro':'')+' ;;',
+    '    Linux) geesefs --no-detect --no-expire-multipart --region us-east-1 --endpoint '+quote(view.s3)+' -o '+(mode==='r'?'ro':'rw')+' '+quote(resource)+' "$mount_dir" ;;',
+    '    *) echo "Supported platforms: macOS and Linux" >&2; exit 1 ;;',
+    '  esac',')'
   ].join('\n');
 }
 function render() {

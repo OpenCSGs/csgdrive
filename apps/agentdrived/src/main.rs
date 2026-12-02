@@ -197,14 +197,14 @@ async fn serve(
     }
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
-        driver.configure_geesefs(
+        driver.configure_s3_gateway(
             format!("http://{endpoint}"),
             format!("http://{_admin_endpoint}"),
             credentials.0,
             credentials.1,
         )?;
     }
-    // GeeseFS needs both listeners during startup restoration and unmount flushing.
+    // S3 mount clients need both listeners during startup restoration and unmount flushing.
     let s3_shutdown = CancellationToken::new();
     let s3_guard = s3_shutdown.clone().drop_guard();
     let mut s3 = tokio::spawn(endpoints.serve(s3_shutdown));
@@ -328,7 +328,13 @@ async fn serve(
             if sandbox
                 .status(&mount.principal, mount.workspace, mount.branch)
                 .await?
-                .is_some()
+                .is_some_and(|status| {
+                    !matches!(
+                        status.state,
+                        agentdrive_ports::SandboxState::Error
+                            | agentdrive_ports::SandboxState::Stopped
+                    )
+                })
             {
                 sandbox
                     .stop(&mount.principal, mount.workspace, mount.branch)

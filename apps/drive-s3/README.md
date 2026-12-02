@@ -1,6 +1,6 @@
 # Drive S3
 
-The local `agentdrived` process serves a path-style S3 API alongside its dashboard and MCP tools. Linux and macOS desktop mounts use GeeseFS. Local Sandbox guests access a host GeeseFS mount through virtio-fs. A signed S3 client can use this API directly.
+The local `agentdrived` process serves a path-style S3 API alongside its dashboard and MCP tools. Linux desktop mounts use GeeseFS, and macOS mounts use rclone nfsmount. Local Sandbox guests access the host branch mount through virtio-fs. A signed S3 client can use this API directly.
 
 ## Connect an external S3 client
 

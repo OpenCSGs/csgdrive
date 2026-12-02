@@ -123,9 +123,9 @@ jq '.tools[] | select(.name == "mount_prepare") | .inputSchema' tools.json
 | 字段 | 当前含义 |
 | --- | --- |
 | `format_version` | 持久化格式版本，当前为 `1`。 |
-| `automatic_collaboration` | 配置远端存储后，WinFsp 支持自动申请写权限。GeeseFS 通过 S3 网关读写文件。 |
+| `automatic_collaboration` | 配置远端存储后，WinFsp 支持自动申请写权限。GeeseFS 和 rclone 通过 S3 网关读写文件。 |
 | `collaboration_enabled` | 整个 AgentDrive 的 `collaboration.enabled` 当前设置，默认开启，可在设置页查看，在配置文件中修改。 |
-| `platform_mount` | Linux 和 macOS 返回 `geesefs`，Windows 返回 `windows-winfsp`。 |
+| `platform_mount` | Linux 返回 `geesefs`，macOS 返回 `rclone-nfs`，Windows 返回 `windows-winfsp`。 |
 | `file_operations` | `lookup`、`getattr`、`readdir`、`create`、`mkdir`、`read`、`write`、`truncate`、`chmod`、`rename`、`unlink`、`rmdir`、`fsync`，表示挂载文件系统支持的操作。 |
 | `remote_configured` | 当前是否启用 S3 或 OpenCSG；保存的配置为 `enabled: false` 时返回 `false`。此字段不会测试连接或凭据。 |
 | `automatic_text_merge` | `false`，冲突需要明确解决。 |

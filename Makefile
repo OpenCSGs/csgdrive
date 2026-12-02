@@ -4,7 +4,7 @@ TARGETS ?= --all-targets
 FEATURES ?=
 CARGO_FLAGS = --locked --workspace $(if $(FEATURES),--features $(FEATURES),)
 
-.PHONY: install-geesefs all build check test fmt fmt-check clippy architecture verify sandbox-verify drive-s3-verify clean
+.PHONY: install-mount-client install-geesefs all build check test fmt fmt-check clippy architecture verify sandbox-verify drive-s3-verify clean
 all: build
 build:
 	+$(CARGO) build $(CARGO_FLAGS)
@@ -23,7 +23,7 @@ architecture:
 verify: fmt-check clippy test architecture
 drive-s3-verify:
 	+$(CARGO) build --locked -p agentdrived
-	$(PYTHON) tests/drive_s3_smoke.py $(GEESEFS_TEST) "$(or $(CARGO_TARGET_DIR),target)/debug/agentdrived$(if $(filter Windows_NT,$(OS)),.exe)"
+	$(PYTHON) tests/drive_s3_smoke.py $(NATIVE_MOUNT_TEST) "$(or $(CARGO_TARGET_DIR),target)/debug/agentdrived$(if $(filter Windows_NT,$(OS)),.exe)"
 ifeq ($(shell uname -s),Darwin)
 sandbox-verify: sandbox-worker sandbox-network-test
 else
@@ -36,6 +36,9 @@ sandbox-template-tests:
 	$(PYTHON) -m unittest discover -s tests/sandbox -p 'test_*.py'
 clean:
 	$(CARGO) clean
+
+install-mount-client:
+	sh build/install-$(if $(filter Darwin,$(HOST_OS)),rclone,geesefs).sh "$(or $(BINDIR),$(HOME)/.local/bin)"
 
 install-geesefs:
 	sh build/install-geesefs.sh "$(or $(BINDIR),$(HOME)/.local/bin)"

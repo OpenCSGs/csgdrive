@@ -120,7 +120,7 @@ Use `branch_switch` to mount the selected branch at the current project path.
 
 ## Get started
 
-Build from source on Linux, macOS or Windows. Linux and macOS use GeeseFS with FUSE or macFUSE. Windows uses WinFsp. [Installation, dependencies and startup commands](docs/installation.md)
+Build from source on Linux, macOS or Windows. macOS uses rclone and the built-in NFS client. Linux uses GeeseFS and FUSE 3. Windows uses WinFsp. [Installation, dependencies and startup commands](docs/installation.md)
 
 - [Remote storage configuration](docs/configuration.md): local storage, S3, RustFS, Scion, OpenCSG Codes and multiple machines.
 - [Operations and recovery](docs/operations.md): publication confirmation, handoffs, merging and recovery.

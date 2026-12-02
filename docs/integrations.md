@@ -2,7 +2,7 @@
 
 [English](integrations.md) | [简体中文](integrations.zh-CN.md)
 
-Start `agentdrived`; the local connection needs no token. Install GeeseFS with FUSE on Linux, GeeseFS with macFUSE on macOS, or WinFsp on Windows. Mount paths must be inside the daemon's `mount_roots`. The agent's execution environment must be able to access the mounted directory.
+Start `agentdrived`; the local connection needs no token. Install GeeseFS with FUSE on Linux, rclone on macOS, or WinFsp on Windows. Mount paths must be inside the daemon's `mount_roots`. The agent's execution environment must be able to access the mounted directory.
 
 ## MCP and mounted directories
 

@@ -25,13 +25,15 @@ def package(release, worker, output, desktop):
         binaries.mkdir(parents=True)
         for binary in [release / "agentdrive", release / "agentdrived", worker]:
             shutil.copy2(binary, binaries / binary.name)
-        subprocess.run(["sh", "build/install-geesefs.sh", binaries], check=True)
+        client = "rclone" if os_name == "macos" else "geesefs"
+        subprocess.run(["sh", f"build/install-{client}.sh", binaries], check=True)
         shutil.copyfile("build/install-package.sh", root / "install.sh")
         (root / "install.sh").chmod(0o755)
         (root / "platform").write_text(f"{os_name}-{arch}\n")
         shutil.copy("LICENSE", root)
         (root / "licenses").mkdir()
-        shutil.copy("build/GeeseFS-LICENSE", root / "licenses")
+        license_name = "rclone-LICENSE" if os_name == "macos" else "GeeseFS-LICENSE"
+        shutil.copy(Path("build") / license_name, root / "licenses")
         if os_name == "linux":
             for license_file in Path("sandbox/hypervisor").glob("LICENSE-*"):
                 shutil.copy(license_file, root / "licenses")
@@ -51,7 +53,7 @@ def package(release, worker, output, desktop):
         checksum.write_text(f"{digest.hexdigest()}  {archive.name}\n")
         archive.replace(output / archive.name)
         checksum.replace(output / checksum.name)
-        print(f"Created {output / archive.name}\nExtract the archive and run ./install.sh to install Drive and check FUSE.")
+        print(f"Created {output / archive.name}\nExtract the archive and run ./install.sh to install Drive and check host dependencies.")
         if desktop:
             backend = root.rename(staging / "backend")
             env = {**os.environ, "AGENTDRIVE_PACKAGE_BACKEND": str(backend.resolve()),

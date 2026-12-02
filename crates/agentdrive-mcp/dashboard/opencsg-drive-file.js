@@ -64,7 +64,7 @@ export function createFileViewer({read, save}) {
     const file = current;
     const body = editor.hidden ? input.files[0] : new Blob([editedText(file.text, editor.value)]);
     if (!body || saving) return;
-    if (body.size > file.limit) { status.textContent = '文件超过网页保存大小限制，请使用 GeeseFS 编辑。'; return; }
+    if (body.size > file.limit) { status.textContent = '文件超过网页保存大小限制，请通过挂载目录编辑。'; return; }
     saving = true; dialog.inert = true;
     status.textContent = '正在保存…';
     try {
@@ -92,7 +92,7 @@ export function createFileViewer({read, save}) {
       file.limit = Number(response.headers.get('x-edit-limit'));
       const writable = file.etag && response.headers.get('x-file-writable') === 'true';
       status.textContent = (writable ? '读写' : '只读') + ' · ' + size.toLocaleString() + ' B';
-      if (partial) status.textContent += ' · 仅预览文件开头，完整文件可通过 GeeseFS 打开。';
+      if (partial) status.textContent += ' · 仅预览文件开头，完整文件可通过挂载目录打开。';
       const ext = path.split('.').pop().toLowerCase();
       const supplied = response.headers.get('x-file-type')?.split(';')[0];
       const mime = Object.values(formats).includes(supplied) ? supplied : Object.hasOwn(formats, ext) ? formats[ext] : null;

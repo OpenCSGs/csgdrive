@@ -123,9 +123,9 @@ Call `workspace_status` for an existing workspace and inspect `capabilities`:
 | Field | Current meaning |
 | --- | --- |
 | `format_version` | Persisted format version, currently `1`. |
-| `automatic_collaboration` | WinFsp supports automatic remote writer acquisition when remote storage is configured. GeeseFS uses the S3 gateway for file access. |
+| `automatic_collaboration` | WinFsp supports automatic remote writer acquisition when remote storage is configured. GeeseFS and rclone use the S3 gateway for file access. |
 | `collaboration_enabled` | Current daemon-wide `collaboration.enabled` setting, which defaults to true. View it in Settings and edit it in the configuration file. |
-| `platform_mount` | `geesefs` on Linux and macOS, `windows-winfsp` on Windows. |
+| `platform_mount` | `geesefs` on Linux, `rclone-nfs` on macOS, `windows-winfsp` on Windows. |
 | `file_operations` | `lookup`, `getattr`, `readdir`, `create`, `mkdir`, `read`, `write`, `truncate`, `chmod`, `rename`, `unlink`, `rmdir`, `fsync`. These describe mounted filesystem operations. |
 | `remote_configured` | Whether S3 or OpenCSG is currently enabled; a saved profile with `enabled: false` returns `false`. This flag does not test connectivity or credentials. |
 | `automatic_text_merge` | `false`; conflicts require explicit resolution. |

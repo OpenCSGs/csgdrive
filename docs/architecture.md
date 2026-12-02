@@ -14,7 +14,7 @@
 | `drive-s3`, `drive-s3-store` | S3 requests, multipart uploads, mount bindings and SQLite write reservations |
 | `agentdrive-s3` | Upload, download and verify file contents |
 | `agentdrive-opencsg` | Codes file transfer, chunk verification and optional XNet |
-| `agentdrive-platform` | GeeseFS mount lifecycle on Linux and macOS, WinFsp on Windows, confined host directories and clock |
+| `agentdrive-platform` | GeeseFS mounts on Linux, rclone NFS mounts on macOS, WinFsp on Windows, confined host directories and clock |
 | `agentdrive-mcp` | Typed tools, local HTTP routing, dashboard and settings HTTP API, client, stdio forwarding |
 | `agentdrive-test-support` | Deterministic clocks, mount and storage doubles, injected outages and lost acknowledgements |
 | `agentdrived` / `agentdrive` | Daemon lifecycle and command-line client |
@@ -24,7 +24,7 @@
 ```mermaid
 flowchart LR
   VM(["Local VM · /workspace"]) --> V["virtio-fs"]
-  V --> F["Host GeeseFS mount"]
+  V --> F["Host branch mount"]
   Desktop(["Linux / macOS desktop"]) --> F
   F -->|S3| G["drive-s3 in agentdrived"]
   External(["External S3 client / CSI"]) -->|S3| G
@@ -116,7 +116,7 @@ A `ReplicaService` shares four upload permits across publication operations. Obj
 
 ## Automatic collaboration
 
-On Linux and macOS, the local mount driver registers a bucket alias with the gateway, then starts GeeseFS on the requested directory. External S3 clients and GeeseFS use the same workspace engine. WinFsp calls the engine through the `FileSystem` interface. The engine persists branch metadata in SQLite. Remote writer acquisition and recovery on WinFsp use conditional reference updates.
+On Linux and macOS, the local mount driver registers a bucket alias with the gateway, then starts GeeseFS (Linux) or rclone nfsmount (macOS) on the requested directory. External S3 clients and both mount clients use the same workspace engine. WinFsp calls the engine through the `FileSystem` interface. The engine persists branch metadata in SQLite. Remote writer acquisition and recovery on WinFsp use conditional reference updates.
 
 ## Configuration lifecycle
 

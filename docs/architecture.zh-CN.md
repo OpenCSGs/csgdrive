@@ -14,7 +14,7 @@
 | `drive-s3`、`drive-s3-store` | S3 请求、分段上传、挂载别名、写入模式和分支写锁 |
 | `agentdrive-s3` | 文件内容上传、下载和校验 |
 | `agentdrive-opencsg` | Codes 文件内容传输、分块校验和可选 XNet |
-| `agentdrive-platform` | Linux 和 macOS 的 GeeseFS 挂载管理、Windows 的 WinFsp 驱动、受目录范围限制的主机文件访问和时钟 |
+| `agentdrive-platform` | Linux 的 GeeseFS 挂载、macOS 的 rclone NFS 挂载、Windows 的 WinFsp 驱动、受目录范围限制的主机文件访问和时钟 |
 | `agentdrive-mcp` | 具有明确类型的工具、本地 HTTP 路由、Dashboard 与设置接口、客户端和 stdio 转发 |
 | `agentdrive-test-support` | 可控时钟、挂载和存储测试替代对象、服务中断和确认丢失的故障注入 |
 | `agentdrived` / `agentdrive` | 守护进程生命周期和命令行客户端 |
@@ -24,7 +24,7 @@
 ```mermaid
 flowchart LR
   VM(["Local VM · /workspace"]) --> V["virtio-fs"]
-  V --> F["Host GeeseFS mount"]
+  V --> F["Host branch mount"]
   Desktop(["Linux / macOS desktop"]) --> F
   F -->|S3| G["drive-s3 in agentdrived"]
   External(["External S3 client / CSI"]) -->|S3| G
@@ -91,7 +91,7 @@ HTTP 工作区展示模块 `mcp/workspace_view` 通过 `WorkspaceApi::status` �
 
 ```mermaid
 flowchart TD
-    GeeseFS --> Gateway[drive-s3] --> Branch[engine/branch_objects]
+    Mount["GeeseFS / rclone nfsmount"] --> Gateway[drive-s3] --> Branch[engine/branch_objects]
     Branch --> State
     WinFsp --> Files[engine/files: 文件语义与权限]
     Files --> State[LocalStateStore: 查询与原子提交]
@@ -132,7 +132,7 @@ SQLite 在修改节点的同一个事务中更新 `branch_node_views` 的 inode 
 
 ## 自动协作
 
-Linux 和 macOS 的挂载驱动通过本机网关绑定 bucket 别名，然后在指定目录启动 GeeseFS。外部 S3 客户端和 GeeseFS 共用工作区引擎。Windows 的 WinFsp 通过 `FileSystem` 接口调用引擎。本机 SQLite 保存分支信息，WinFsp 的远端写权限申请与恢复使用条件更新。
+Linux 和 macOS 的挂载驱动通过本机网关绑定 bucket 别名，然后在指定目录启动 GeeseFS（Linux）或 rclone nfsmount（macOS）。外部 S3 客户端和挂载工具 共用工作区引擎。Windows 的 WinFsp 通过 `FileSystem` 接口调用引擎。本机 SQLite 保存分支信息，WinFsp 的远端写权限申请与恢复使用条件更新。
 
 ## 配置生命周期
 
