@@ -339,6 +339,14 @@ def run(binary, *, native_mount=False):
                 command("branch_switch", "desktop-switch", workspace=workspace, branch=branches["main"])
                 assert not (path / "desktop.txt").exists()
                 (path / "restart.txt").write_bytes(b"before restarting")
+                if os.name == "nt":
+                    # Reuse the same NTFS directory across successive WinFsp volume releases.
+                    for i in range(2):
+                        command("branch_switch", f"switch-editable-{i}", workspace=workspace, branch=branches["editable"])
+                        assert (path / "note.txt").read_bytes() == b"west"
+                        assert not (path / "restart.txt").exists()
+                        command("branch_switch", f"switch-main-{i}", workspace=workspace, branch=branches["main"])
+                        assert (path / "restart.txt").read_bytes() == b"before restarting"
             other = "sandbox-other"
             bind(other, "exclusive", write_mode="exclusive")
             assert not s3.list_objects_v2(Bucket=other).get("Contents")

@@ -52,5 +52,9 @@ pub(in super::super) async fn detach(path: &Path, bucket: &str) -> Result<()> {
         return stop_server(path, bucket).await;
     }
     run_unmount("fusermount3", "-uz", path).await?;
-    wait_for_exit(path, bucket).await
+    wait_for_exit(
+        bucket,
+        || Ok(mount_source(path)?.as_deref() == Some(bucket)),
+    )
+    .await
 }
