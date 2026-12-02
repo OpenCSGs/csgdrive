@@ -188,7 +188,15 @@ function edit(item, revoke=false) {
   $('submit-share').textContent=revoke?'确认取消':'保存分享';
   $('dialog').showModal();
 }
-form.onsubmit = e => { e.preventDefault(); connection={user_id:form.elements.user.value.trim(),address:form.elements.address.value.trim()}; run(async()=>{await browse();tab('files');}); };
+form.onsubmit = e => {
+  e.preventDefault();
+  connection = {
+    user_id: form.elements.user.value.trim(),
+    address: form.elements.address.value.trim(),
+    s3_address: form.elements.s3_address.value.trim()
+  };
+  run(async () => { await browse(); tab('files'); });
+};
 $('disconnect').onclick=()=>{
   view=null; connection=null; floor=''; $('connected').hidden=true; $('disconnect').hidden=true; $('connect-panel').hidden=false;
   $('subtitle').textContent='连接 VersityGW，浏览个人桶和分享给你的文件。'; $('command').textContent=''; status(); form.elements.user.focus();
