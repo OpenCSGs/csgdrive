@@ -36,7 +36,14 @@ function startup(params: Record<string, string>) {
 }
 async function show(url: string) {
   currentPage = url;
-  if (window && !window.isDestroyed()) await window.loadURL(url);
+  const target = window;
+  if (!target || target.isDestroyed()) return;
+  try {
+    await target.loadURL(url);
+  } catch (error) {
+    // A closed window or a newer navigation can cancel an in-flight load.
+    if (target === window && !target.isDestroyed() && currentPage === url) throw error;
+  }
 }
 function focus() {
   if (window && !window.isDestroyed()) {
@@ -57,7 +64,7 @@ function focus() {
       void show(dashboard);
     }
   });
-  void window.loadURL(currentPage);
+  return show(currentPage);
 }
 async function connect() {
   busy = true;
@@ -104,7 +111,7 @@ if (!app.requestSingleInstanceLock()) {
         : { action: "deny" };
     });
   });
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     const trustedClipboard = (permission: string, url: string) =>
       permission === "clipboard-sanitized-write" && destination(url, dashboard) === "internal";
     session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) =>
@@ -118,19 +125,22 @@ if (!app.requestSingleInstanceLock()) {
         { label: "复制 MCP 地址", click: () => { if (dashboard) clipboard.writeText(dashboard + "/mcp"); } },
       ] },
     ]));
-    focus();
-    void connect();
+    await focus();
+    if (!quitting) void connect();
   });
   app.on("second-instance", () => { if (app.isReady()) focus(); });
   app.on("activate", () => { if (app.isReady() && !quitting) focus(); });
   app.on("window-all-closed", () => { if (process.platform !== "darwin" && !quitting) app.quit(); });
   app.on("before-quit", (event) => {
-    quitting = true;
-    if (!backend) return;
-    event.preventDefault();
     const instance = backend;
-    backend = undefined;
+    if (instance) event.preventDefault();
+    if (quitting) return;
+    quitting = true;
+    if (!instance) return;
     for (const win of BrowserWindow.getAllWindows()) win.destroy();
-    void instance.stop().then(() => app.quit());
+    void instance.stop().then(() => {
+      backend = undefined;
+      app.quit();
+    });
   });
 }

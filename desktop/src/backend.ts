@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { closeSync, existsSync, openSync } from "node:fs";
+import { isIPv4 } from "node:net";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
@@ -41,8 +42,9 @@ export function startBackend(settings: Awaited<ReturnType<typeof initializeBacke
       try {
         const message = JSON.parse(line);
         const url = new URL(message.url);
+        const loopback = url.hostname === "[::1]" || (isIPv4(url.hostname) && url.hostname.startsWith("127."));
         if (message.type !== "ready" || message.pid !== child.pid || message.version !== version ||
-            url.protocol !== "http:" || !["127.0.0.1", "[::1]"].includes(url.hostname) || !url.port || url.href !== url.origin + "/") {
+            url.protocol !== "http:" || !loopback || url.port === "0" || url.href !== url.origin + "/") {
           throw new Error("Invalid response from the bundled agentdrived.");
         }
         resolve(url.origin);

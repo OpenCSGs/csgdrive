@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { mkdtemp, readFile, rm } = require('node:fs/promises');
+const { mkdtemp, readFile, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { _electron } = require('playwright');
@@ -8,6 +8,13 @@ async function run() {
   const profile = await mkdtemp(path.join(tmpdir(), 'agentdrive-desktop-'));
   try {
     for (const first of [true, false]) {
+      const host = !first && process.platform === 'linux' ? '127.0.0.2' : '127.0.0.1';
+      if (!first && process.platform === 'linux') {
+        const file = path.join(profile, 'drive', 'agentdrive.json');
+        const config = JSON.parse(await readFile(file, 'utf8'));
+        config.listen = host + ':0';
+        await writeFile(file, JSON.stringify(config));
+      }
       const desktop = await _electron.launch({ executablePath: process.argv[2], args: ['--user-data-dir=' + profile] });
       let closed = false;
       desktop.on('close', () => { closed = true; });
@@ -18,7 +25,7 @@ async function run() {
         if (await page.locator('a[href="#retry"]').count()) throw new Error(await page.locator('main').innerText());
         const next = page.locator('a[href="#continue"]');
         if (await next.count()) await next.click();
-        await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//);
+        await page.waitForURL((url) => url.protocol === 'http:' && url.hostname === host);
         await page.getByRole('button', { name: '创建工作区' }).first().waitFor();
         const origin = new URL(page.url()).origin;
         assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
@@ -30,7 +37,16 @@ async function run() {
         }
         const response = await page.request.get(origin + '/api/workspaces');
         assert.ok((await response.json()).some((entry) => entry.name === 'Desktop smoke'));
-        await desktop.close();
+        const exiting = desktop.waitForEvent('close', { timeout: 30_000 });
+        const deferred = await desktop.evaluate(({ app }) => {
+          const results = [];
+          app.on('before-quit', (event) => results.push(event.defaultPrevented));
+          app.quit();
+          app.quit();
+          return results;
+        });
+        await exiting;
+        assert.deepEqual(deferred, [true, true]);
         await assert.rejects(fetch(origin + '/api/workspaces', { signal: AbortSignal.timeout(2000) }));
       } catch (error) {
         if (!closed) {
