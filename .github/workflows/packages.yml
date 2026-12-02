@@ -45,9 +45,10 @@ jobs:
         run: |
           make -j "$(getconf _NPROCESSORS_ONLN)" ${{ matrix.target }}
           cd target/dist
-          shasum -a 256 -c *.sha256
+          shasum -a 256 -c ./*.sha256
           tar -xzf agentdrive-*.tar.gz -C "$RUNNER_TEMP"
-          LANG=zh_CN.UTF-8 "$RUNNER_TEMP"/agentdrive-*/install.sh "$RUNNER_TEMP/drive bin"
+          installers=("$RUNNER_TEMP"/agentdrive-*/install.sh)
+          LANG=zh_CN.UTF-8 "${installers[0]}" "$RUNNER_TEMP/drive bin"
           for program in agentdrive agentdrived rclone; do "$RUNNER_TEMP/drive bin/$program" --version; done
       - name: Open the packaged dashboard
         shell: bash
@@ -66,4 +67,46 @@ jobs:
         with:
           name: agentdrive-${{ matrix.platform }}-${{ runner.arch }}
           path: target/dist/*
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2022
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          choco install nsis make --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm install --global pnpm@11.1.3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          make -j $env:NUMBER_OF_PROCESSORS package-windows
+      - name: Install and open the Windows app
+        shell: pwsh
+        run: |
+          $setup = Get-Item target/dist/AgentDrive-*-windows-x64-setup.exe
+          $expected = ((Get-Content "$($setup.FullName).sha256") -split ' ')[0]
+          if ((Get-FileHash $setup).Hash -ne $expected) { throw 'Installer checksum mismatch' }
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)" }
+          $app = "$env:LOCALAPPDATA/Programs/AgentDrive/app"
+          $dependency = Get-Content build/winfsp.json -Raw | ConvertFrom-Json
+          if ((Get-FileHash "$app/resources/backend/drivers/winfsp.msi").Hash -ne $dependency.sha256) { throw 'Bundled WinFsp checksum mismatch' }
+          foreach ($exe in 'agentdrive', 'agentdrived', 'rclone') {
+            & "$app/resources/backend/bin/$exe.exe" --version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          npm ci --prefix tests/dashboard
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/dashboard/desktop-smoke.cjs "$app/AgentDrive.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agentdrive-windows-x64
+          path: target/dist/AgentDrive-*-windows-x64-setup.exe*
           if-no-files-found: error

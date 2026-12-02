@@ -38,6 +38,12 @@ tar -xzf agentdrive-*.tar.gz
 
 安装后可以执行 `agentdrived init` 和 `agentdrived serve`。需要桌面 Sandbox 时，请保留解压目录里的 `sandbox/templates/`，按包内 `docs/sandbox.md` 构建 Ubuntu 系统盘并配置内核和已安装的 worker 路径。
 
+### Windows 桌面安装包
+
+执行 `make -j8 package-windows`。在 Windows 上构建需要 MSVC C++ 工具、Rust、GNU Make、Python 3、Node.js 24、pnpm 11.1.3 和 NSIS 3。在 macOS 或 Linux 上构建需要 MinGW-w64、NSIS 和 Rust 目标 `x86_64-pc-windows-gnu`。Mac 可以使用 `brew install mingw-w64 makensis` 和 `rustup target add x86_64-pc-windows-gnu` 安装交叉编译工具。在 Mac 上同时生成三个平台的制品，可以执行 `make -j8 package PACKAGE_PLATFORMS="macos linux windows"`。
+
+将 `target/dist/AgentDrive-<版本>-windows-x64-setup.exe` 发给测试人员。在 Windows x64 上双击安装，从开始菜单打开 AgentDrive。安装包内含 rclone 和官方 WinFsp 驱动。缺少 WinFsp 时，选择「是」并确认 Windows 管理员授权即可安装。稍后安装时，在开始菜单中选择 **AgentDrive → Install WinFsp**。应用和驱动均可离线安装。
+
 ## 构建
 
 需要 Rust stable（声明的最低版本为 1.90）、用于编译内置 SQLite 的 C 编译器，以及 GNU Make。构建任务通过 Make 的 jobserver 管理并行度。

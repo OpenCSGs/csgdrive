@@ -3,15 +3,17 @@ const fs = require("node:fs/promises");
 const { createHash } = require("node:crypto");
 const { createReadStream } = require("node:fs");
 
-const mac = process.platform === "darwin";
+const target = process.env.AGENTDRIVE_PACKAGE_PLATFORM || process.platform;
+const mac = target === "darwin";
+const windows = target === "win32";
 const version = process.env.AGENTDRIVE_PACKAGE_VERSION;
 const icon = path.join(__dirname, "resources", "agentdrive");
 
 module.exports = {
   packagerConfig: {
     name: "AgentDrive", appBundleId: "com.opencsg.agentdrive", appVersion: version,
-    executableName: mac ? "AgentDrive" : "agentdrive-desktop",
-    asar: true, prune: false, icon: icon + (mac ? ".icns" : ".png"),
+    executableName: mac || windows ? "AgentDrive" : "agentdrive-desktop",
+    asar: true, prune: false, icon: icon + (mac ? ".icns" : windows ? ".ico" : ".png"),
     extraResource: [process.env.AGENTDRIVE_PACKAGE_BACKEND],
     ignore: (file) => Boolean(file) && !/^\/(dist(?:\/|$)|package\.json$)/.test(file),
     osxSign: mac ? { identity: "-", identityValidation: false, continueOnError: false,
@@ -20,7 +22,7 @@ module.exports = {
         ? { entitlements: path.join(__dirname, "resources", "macos-adhoc.plist"), timestamp: "none" } : {},
     } : undefined,
   },
-  makers: mac ? [{ name: "@electron-forge/maker-zip" }] : [{
+  makers: windows ? [] : mac ? [{ name: "@electron-forge/maker-zip" }] : [{
     name: "@electron-forge/maker-deb",
     config: { options: { bin: "agentdrive-desktop", name: "agentdrive-desktop", productName: "AgentDrive",
       icon: icon + ".png", categories: ["Development"],
