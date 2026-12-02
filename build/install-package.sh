@@ -45,8 +45,8 @@ if [ "$os" = macos ]; then
             "挂载分支需要 macFUSE。请从 https://macfuse.github.io/ 安装，或执行 brew install --cask macfuse。"
     fi
     if [ ! -c /dev/macfuse0 ]; then
-        say "If macOS requests approval for macFUSE, allow it in System Settings > Privacy & Security and restart when prompted." \
-            "如果 macOS 提示批准 macFUSE，请在「系统设置 → 隐私与安全性」中允许，并按系统提示重新启动。"
+        say "If macOS requests approval for macFUSE, open System Settings from the alert, allow system software from Benjamin Fleischer and restart when prompted." \
+            "如果 macOS 提示批准 macFUSE，请从系统提示打开「系统设置」，允许开发者 Benjamin Fleischer 的系统软件，并按系统提示重新启动。"
     fi
     if [ ! -e /opt/homebrew/opt/libslirp/lib/libslirp.0.dylib ] && [ ! -e /usr/local/opt/libslirp/lib/libslirp.0.dylib ]; then
         say "The Sandbox worker uses Homebrew libslirp. Install it with brew install libslirp if needed." \
