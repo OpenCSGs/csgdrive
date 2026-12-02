@@ -352,9 +352,7 @@ impl MountService {
                         .await?;
                 }
             }
-            if self.driver.status(old).await? != NativeMountState::Absent {
-                self.driver.unmount(old).await?;
-            }
+            self.driver.unmount(old).await?;
             let mut released = old.clone();
             released.state = MountState::Released;
             self.runtime
