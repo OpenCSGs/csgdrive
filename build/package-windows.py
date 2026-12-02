@@ -63,7 +63,7 @@ def package(release, output):
         app = Path("desktop/out/AgentDrive-win32-x64").resolve()
         name = f"AgentDrive-{version}-windows-x64-setup.exe"
         installer = staging / name
-        compile_setup("windows-installer.nsi", installer, f"{option}DAPP_SOURCE={app}")
+        compile_setup("windows-installer.nsi", installer, f"{option}DAPP_FILES={app / '*'}")
         checksum = staging / (name + ".sha256")
         checksum.write_text(f"{sha256(installer)}  {name}\n", encoding="ascii")
         installer.replace(output / name)

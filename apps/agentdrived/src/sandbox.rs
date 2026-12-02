@@ -827,7 +827,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let mut runtime = deletion_runtime(root.path());
         std::fs::write(&runtime.config.image, "desktop").unwrap();
-        let mut saved = runtime.configured_templates().remove(0);
+        let mut saved = runtime.config.configured_templates().remove(0);
         saved.version = "saved-version".into();
         saved.kernel = root.path().join("retired/vmlinux-pvm");
         saved.vcpus = 2;
