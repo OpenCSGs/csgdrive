@@ -1,6 +1,7 @@
 """Exercise the path-style S3 endpoint against an isolated local AgentDrive directory."""
 import argparse
 import concurrent.futures
+import errno
 from datetime import timedelta
 import json
 import os
@@ -109,7 +110,7 @@ def ranged_read(s3, bucket, server_pid):
     s3.delete_object(Bucket=bucket, Key=key)
 
 
-def run(binary, *, geesefs=False):
+def run(binary, *, native_mount=False):
     s3_port, admin_port = port(), port()
     while admin_port == s3_port:
         admin_port = port()
@@ -248,7 +249,7 @@ def run(binary, *, geesefs=False):
             query = urllib.parse.urlencode({"path":"/note.txt", "version":listing["version"], "offset":0, "size":100})
             with urllib.request.urlopen(branch_api + "/file?" + query) as response:
                 assert response.read() == b"west"
-            if geesefs:
+            if native_mount:
                 path = Path(directory).resolve() / "mounts" / "desktop"
                 def command(tool, identifier, **fields):
                     return post("/api/commands/" + tool, request_id=identifier, request=fields)
@@ -257,22 +258,41 @@ def run(binary, *, geesefs=False):
                 mounted = command("mount_prepare", "desktop-attach", workspace=workspace,
                                   branch=branches["editable"], path=str(path))["result"]["binding"]
                 assert (path / "note.txt").read_bytes() == b"west"
+                (path / "empty-dir").mkdir()
                 with (path / "desktop.txt").open("wb") as f:
                     f.write(b"from desktop")
                     f.flush()
                     os.fsync(f.fileno())
-                assert s3.get_object(Bucket=pair[0], Key="desktop.txt")["Body"].read() == b"from desktop"
                 saved = command("mount_save", "desktop-save", mount=mounted["id"],
                                 expected_binding_generation=mounted["generation"])
+                assert s3.get_object(Bucket=pair[0], Key="desktop.txt")["Body"].read() == b"from desktop"
                 revision = saved["result"]["revision"]
+                peer = path.with_name("peer")
+                peer_mount = command("mount_prepare", "peer-attach", workspace=workspace,
+                                     branch=branches["editable"], path=str(peer))["result"]["binding"]
+                assert (peer / "empty-dir").is_dir()
+                assert (peer / "desktop.txt").read_bytes() == b"from desktop"
+                (peer / "from-peer.txt").write_bytes(b"second writable mount")
+                deadline = time.monotonic() + 20
+                while not (path / "from-peer.txt").exists() and time.monotonic() < deadline:
+                    time.sleep(.1)
+                assert (path / "from-peer.txt").read_bytes() == b"second writable mount"
+                command("mount_unmount", "peer-close", mount=peer_mount["id"], generation=peer_mount["generation"])
                 history = path.with_name("history")
                 snapshot = command("mount_prepare", "desktop-history", workspace=workspace, branch=branches["editable"],
                                    revision=revision, access="read_only", path=str(history))["result"]["binding"]
                 s3.put_object(Bucket=pair[0], Key="desktop.txt", Body=b"updated")
                 assert (history / "desktop.txt").read_bytes() == b"from desktop"
+                try:
+                    (history / "forbidden.txt").write_bytes(b"read-only")
+                except OSError as error:
+                    assert error.errno in (errno.EROFS, errno.EACCES, errno.EPERM), error
+                else:
+                    raise AssertionError("snapshot accepted a write")
                 command("mount_unmount", "desktop-history-close", mount=snapshot["id"], generation=snapshot["generation"])
                 command("branch_switch", "desktop-switch", workspace=workspace, branch=branches["main"])
                 assert not (path / "desktop.txt").exists()
+                (path / "restart.txt").write_bytes(b"before restarting")
             other = "sandbox-other"
             bind(other, "exclusive", write_mode="exclusive")
             assert not s3.list_objects_v2(Bucket=other).get("Contents")
@@ -292,6 +312,9 @@ def run(binary, *, geesefs=False):
             stop(process)
         process = start(directory)
         try:
+            if native_mount:
+                assert os.path.ismount(path), "daemon did not restore the branch mount"
+                assert (path / "restart.txt").read_bytes() == b"before restarting"
             assert s3.get_object(Bucket=pair[1], Key="note.txt")["Body"].read() == b"west"
             status = manage("status", bucket=a)
             assert status["retired"] and status["holder"] == b
@@ -303,13 +326,13 @@ def run(binary, *, geesefs=False):
             stop(process)
     print("PASS  shared branch, both write modes, listing, range, copy, stale multipart, competing writers, restart")
     print("PASS  dashboard branch listing, mount policies and cross-client file content")
-    if geesefs:
-        print("PASS  GeeseFS and direct S3 reads and writes, saved revision mount, branch switching")
+    if native_mount:
+        print("PASS  Native mounts and direct S3 reads and writes, saved revision mount, branch switching")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--geesefs", action="store_true", help="exercise OS mounts through the dashboard API")
+    parser.add_argument("--native-mount", action="store_true", help="exercise OS mounts through the dashboard API")
     args = parser.parse_args()
-    run(args.binary.resolve(), geesefs=args.geesefs)
+    run(args.binary.resolve(), native_mount=args.native_mount)

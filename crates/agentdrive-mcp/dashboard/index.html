@@ -60,7 +60,7 @@
           <div class="tabs" role="group" aria-label="存储视图">
             <button type="button" data-tab="files" aria-pressed="true">桶内文件</button>
             <button type="button" data-tab="shares" aria-pressed="false">分享列表</button>
-            <button type="button" data-tab="mount" aria-pressed="false">GeeseFS 挂载</button>
+            <button type="button" data-tab="mount" aria-pressed="false">目录挂载</button>
             <button type="button" id="drive-refresh"><span data-icon="refresh"></span>刷新</button>
           </div>
           <section class="panel" id="files"><div class="panel-head"><h2><span data-icon="folder"></span>桶内文件</h2></div>
@@ -69,9 +69,9 @@
             <p class="note" id="empty-files">这个目录中没有文件。</p><button id="more" type="button" hidden>加载更多</button>
           </section>
           <section id="shares" hidden><div class="panel"><h2>我分享的</h2><div id="sent"></div></div><div class="panel"><h2>分享给我的</h2><div id="received"></div></div></section>
-          <section class="panel" id="mount" hidden><div class="panel-head"><h2><span data-icon="drive"></span>GeeseFS 挂载</h2><button id="copy" type="button">复制命令</button></div>
+          <section class="panel" id="mount" hidden><div class="panel-head"><h2><span data-icon="drive"></span>目录挂载</h2><button id="copy" type="button">复制命令</button></div>
             <p id="mount-path"></p><label class="mode">挂载权限<select id="mount-mode" aria-label="挂载权限"><option value="r">r · 只读</option><option value="rw">rw · 读写</option></select></label>
-            <pre><code id="command"></code></pre><p class="note">在可以访问上述 IAM 和 S3 地址的终端执行。需要 GeeseFS、curl、jq 和可用的 FUSE。</p>
+            <pre><code id="command"></code></pre><p class="note">在可以访问上述 IAM 和 S3 地址的终端执行。需要 curl 和 jq。macOS 使用 rclone 和系统 NFS 客户端，Linux 使用 GeeseFS 和 FUSE。</p>
           </section>
         </section>
         <dialog id="drive-file-dialog" aria-labelledby="drive-file-name">

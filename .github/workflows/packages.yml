@@ -30,6 +30,11 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+      - uses: actions/setup-go@v6
+        if: runner.os == 'macOS'
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: build/install-rclone.sh
       - name: Install macOS build dependencies
         if: runner.os == 'macOS'
         run: |
@@ -43,7 +48,9 @@ jobs:
           shasum -a 256 -c *.sha256
           tar -xzf agentdrive-*.tar.gz -C "$RUNNER_TEMP"
           LANG=zh_CN.UTF-8 "$RUNNER_TEMP"/agentdrive-*/install.sh "$RUNNER_TEMP/drive bin"
-          for program in agentdrive agentdrived geesefs; do "$RUNNER_TEMP/drive bin/$program" --version; done
+          client=geesefs
+          if [[ "$RUNNER_OS" == macOS ]]; then client=rclone; fi
+          for program in agentdrive agentdrived "$client"; do "$RUNNER_TEMP/drive bin/$program" --version; done
       - name: Open the packaged dashboard
         shell: bash
         run: |

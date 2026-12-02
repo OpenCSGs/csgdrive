@@ -40,7 +40,7 @@ CLI 与 MCP 集成测试明确使用 UTF-8 读取进程输出和 daemon 文件�
 
 ## 本机文件系统
 
-Linux 和 macOS 需要安装 GeeseFS 及[平台依赖](installation.zh-CN.md)。构建守护进程和 CLI 后，运行 `python3 tests/branch_switch_smoke.py`，验证实际挂载目录的文件访问和分支切换。
+Linux 和 macOS 需要安装挂载工具及[平台依赖](installation.zh-CN.md)。构建守护进程和 CLI 后，运行 `python3 tests/branch_switch_smoke.py`，验证实际挂载目录的文件访问和分支切换。
 
 Windows 安装 WinFsp 后，在 PowerShell 中运行挂载测试：
 

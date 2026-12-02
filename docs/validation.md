@@ -42,7 +42,7 @@ The isolated FUSE-T/RustFS run preserved the adoption path, switched branches th
 
 ## Native filesystems
 
-For Linux or macOS, install GeeseFS and the platform prerequisites listed in [installation](installation.md). Build the daemon and CLI, then run `python3 tests/branch_switch_smoke.py` to exercise the real mounted directory.
+For Linux or macOS, install the mount client and platform prerequisites listed in [installation](installation.md). Build the daemon and CLI, then run `python3 tests/branch_switch_smoke.py` to exercise the real mounted directory.
 
 On Windows, run the native filesystem tests with WinFsp installed:
 

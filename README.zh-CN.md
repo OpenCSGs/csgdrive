@@ -16,9 +16,9 @@ AgentDrive 给人和 Agent 一个可以持续使用的项目空间。Agent 在�
 
 ## 连接 OpenCSG Drive
 
-在本地仪表盘打开 **OpenCSG Drive**，输入 IAM 用户名和服务地址。默认地址为 `http://127.0.0.1:19851`，S3 使用 `http://127.0.0.1:19855`。已有隧道或本地服务需要能访问这两个端口。可浏览个人桶、打开收到的目录分享、设置或取消文件和目录的 `r`（只读）与 `rw`（读写）分享，并为当前目录复制 GeeseFS 挂载命令。命令在执行时获取密钥。
+在本地仪表盘打开 **OpenCSG Drive**，输入 IAM 用户名和服务地址。默认地址为 `http://127.0.0.1:19851`，S3 使用 `http://127.0.0.1:19855`。已有隧道或本地服务需要能访问这两个端口。可浏览个人桶、打开收到的目录分享、设置或取消文件和目录的 `r`（只读）与 `rw`（读写）分享，并为当前目录复制挂载命令。命令在执行时获取密钥。
 
-点击桶内文件或分享列表中的文件名即可预览。拥有者和获得 `rw` 权限的用户可以编辑 UTF-8 文本，也可以选择本地文件替换二进制内容。网页支持保存最多 8 MiB 的文件，更大的文件可通过 GeeseFS 编辑。
+点击桶内文件或分享列表中的文件名即可预览。拥有者和获得 `rw` 权限的用户可以编辑 UTF-8 文本，也可以选择本地文件替换二进制内容。网页支持保存最多 8 MiB 的文件，更大的文件可通过挂载目录编辑。
 
 使用其他端点时，在启动 `agentdrived` 前设置 `AGENTDRIVE_OPENCSG_ENDPOINTS`，内容为 IAM 基地址到 S3 基地址的 JSON 映射。例如 `{"http://127.0.0.1:19051":"http://127.0.0.1:19055"}`。页面中的地址可以填写 IAM 基地址，也可以填写完整的 `/opencsg/v1/getinfo` 地址。该页面面向本机受信任的操作者，当前 VersityGW 管理接口允许调用者管理输入的用户名。
 
@@ -132,7 +132,7 @@ Linux x86_64 使用 KVM 或 PVM。macOS 12 及以上版本使用 Apple 的 Virtu
 
 ## 开始使用
 
-目前从源码构建，支持 Linux、macOS 和 Windows。Linux 和 macOS 使用 GeeseFS，分别需要 FUSE 和 macFUSE。Windows 使用 WinFsp。[安装、平台依赖与启动命令](docs/installation.zh-CN.md)
+目前从源码构建，支持 Linux、macOS 和 Windows。macOS 使用 rclone 和系统 NFS 客户端。Linux 使用 GeeseFS 和 FUSE 3。Windows 使用 WinFsp。[安装、平台依赖与启动命令](docs/installation.zh-CN.md)
 
 - [配置远程存储](docs/configuration.zh-CN.md)：本地模式、S3、RustFS、Scion、OpenCSG Codes 与多台机器配置。
 - [操作与恢复](docs/operations.zh-CN.md)：远端确认、交接、分支合并及异常恢复。

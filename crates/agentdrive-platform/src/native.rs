@@ -7,7 +7,7 @@ use std::{
 };
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-#[path = "geesefs.rs"]
+#[path = "s3_mount.rs"]
 mod implementation;
 #[cfg(windows)]
 #[path = "winfsp.rs"]
@@ -27,7 +27,7 @@ impl std::fmt::Debug for NativeMountDriver {
 }
 impl NativeMountDriver {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    pub fn configure_geesefs(
+    pub fn configure_s3_gateway(
         &self,
         endpoint: String,
         admin_endpoint: String,
@@ -95,6 +95,12 @@ impl MountDriver for NativeMountDriver {
                 ErrorCode::PermissionDenied,
                 "mount path is outside the configured mount roots",
             ));
+        }
+        // A disconnected NFS volume can block stat calls. The kernel mount table
+        // already identifies this exact directory below the canonical, allowed parent.
+        #[cfg(target_os = "macos")]
+        if implementation::is_mount_point(&path)? {
+            return Ok(path);
         }
         if std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_symlink())
         {
@@ -175,18 +181,22 @@ impl MountDriver for NativeMountDriver {
 
     async fn detach_disconnected(&self, binding: &MountBinding) -> Result<bool> {
         self.normalize_path(&binding.path).await?;
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             self.implementation.detach_disconnected(binding).await
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
         {
             Ok(false)
         }
     }
 
     fn capability(&self) -> &'static str {
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(target_os = "macos")]
+        {
+            "rclone-nfs"
+        }
+        #[cfg(target_os = "linux")]
         {
             "geesefs"
         }

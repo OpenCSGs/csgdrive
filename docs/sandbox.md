@@ -1,12 +1,12 @@
 # 分支 Ubuntu Sandbox
 
-分支管理页面提供创建、打开桌面、停止和重新启动功能。每个分支使用独立 Ubuntu 系统磁盘，`/workspace` 通过 virtio-fs 访问宿主机的 GeeseFS 挂载目录。每个虚拟机使用独立目录，GeeseFS 通过本机 drive-s3 读写该实例的工作区分支。实例由 agentdrived 的内部 worker 管理，Linux worker 使用 CubeSandbox hypervisor，macOS worker 使用 Apple 的 Virtualization.framework。
+分支管理页面提供创建、打开桌面、停止和重新启动功能。每个分支使用独立 Ubuntu 系统磁盘，`/workspace` 通过 virtio-fs 访问宿主机的分支挂载目录。每个虚拟机使用独立目录，挂载工具通过本机 drive-s3 读写该实例的工作区分支。实例由 agentdrived 的内部 worker 管理，Linux worker 使用 CubeSandbox hypervisor，macOS worker 使用 Apple 的 Virtualization.framework。
 
 正常停止会等待 guest 同步文件。同步失败时实例继续运行，页面显示原因，并提供「强制停止」；输入分支名称确认后会终止进程，尚未同步的修改可能丢失。进程退出等待有超时限制。worker 异常退出后，后台检查会释放分支保护，允许卸载或切换分支；重新启动期间仍保留分支保护。
 
 CSGClaw 的登录回调使用当前实例的 `csgclaw.<工作区>.<分支>.localhost:<AgentDrive 端口>` 地址。AgentDrive 写入实例的助手启动信息，启动脚本通过 CSGClaw 的 `--endpoint` 参数传入地址；已有实例的旧回调配置会被启动参数覆盖。更换 AgentDrive 端口后重新启动 Sandbox 即可更新。STG 登录沿用相同代理入口。
 
-Linux x86_64 需要启用 KVM 或 PVM 并安装 FUSE 3。Mac 需要 macOS 12 或以上版本、支持虚拟化的 CPU 和 macFUSE。两种主机均使用 GeeseFS，默认模板启动需要 9 GiB 可用内存。构建模板使用 Docker。每个实例使用 4 vCPU、8 GiB 内存和 16 GiB 按需分配的系统磁盘。默认同时运行两个实例，可以通过 `max_instances` 调整数量。
+Linux x86_64 需要启用 KVM 或 PVM 并安装 FUSE 3。Mac 需要 macOS 12 或以上版本、支持虚拟化的 CPU。macOS 使用 rclone 和系统 NFS 客户端，Linux 使用 GeeseFS。默认模板启动需要 9 GiB 可用内存。构建模板使用 Docker。每个实例使用 4 vCPU、8 GiB 内存和 16 GiB 按需分配的系统磁盘。默认同时运行两个实例，可以通过 `max_instances` 调整数量。
 
 ## 桌面使用
 
@@ -90,10 +90,11 @@ CSGClaw 模板通过 `sandbox/templates/build-assistant-image.sh` 在本地构�
 
 ### macOS 构建与配置
 
-安装 Xcode Command Line Tools、Rust、GeeseFS 和 macFUSE。使用 Docker Desktop 构建模板，使用 Homebrew 安装用户态 IPv4 网络需要的库。以下命令在仓库根目录执行。
+安装 Xcode Command Line Tools 和 Rust。使用 Docker Desktop 构建模板，使用 Homebrew 安装用户态 IPv4 网络需要的库。以下命令在仓库根目录执行。
 
 ```bash
-brew install libslirp pkgconf
+brew install go libslirp pkgconf
+make install-mount-client
 make -j "$(sysctl -n hw.ncpu)" sandbox-worker
 cargo build --release -p agentdrived -p agentdrive
 bash sandbox/templates/build-image.sh /absolute/path/template /absolute/path/native-linux-kernel
@@ -239,11 +240,11 @@ python3 -m unittest discover -s tests/sandbox -p 'test_*.py'
 
 启动页面展示四个步骤：准备分支目录、准备 Ubuntu 系统磁盘、启动 Ubuntu 实例、等待桌面启动。就绪检查只确认 GNOME 会话、窗口管理器、VNC 和 noVNC 服务以及 `/workspace` 挂载。启动期间跳过浏览器、字体和 MCP 软件检查，也不执行截图或预先打开 Chromium。桌面辅助功能在模板中默认启用，Playwright 连接时按需打开共用的 Chromium。软件功能通过模板验证脚本单独测试。
 
-启动 Sandbox 时，已有分支挂载处于 `recovery_required` 或 `suspended` 状态会自动尝试恢复，继续使用原目录和持久化配置。首次挂载失败后，“恢复挂载”会继续该 Sandbox 原有的挂载请求，并使用已选模板。删除 Sandbox 会取消它尚未完成的首次挂载请求。macOS 拦截 macFUSE 时，请从系统提示打开「系统设置」，允许开发者 Benjamin Fleischer 的系统软件，按提示重新启动 Mac 后重试。[macFUSE 授权说明](https://github.com/macfuse/macfuse/wiki/Getting-Started#kernel-backend)
+启动 Sandbox 时，已有分支挂载处于 `recovery_required` 或 `suspended` 状态会自动尝试恢复，继续使用原目录和持久化配置。首次挂载失败后，“恢复挂载”会继续该 Sandbox 原有的挂载请求，并使用已选模板。删除 Sandbox 会取消它尚未完成的首次挂载请求。
 
 恢复流程检查挂载所属用户、分支版本及本机目录状态；存在未完成的分支操作时，需要先在挂载管理中处理该操作。挂载失败会显示目录和具体原因，页面提供“恢复挂载”按钮，处理问题后点击即可重新恢复并继续启动 Ubuntu。无法确认本机挂载身份时保留 `recovery_required` 状态。
 
-Linux 使用挂载 ID 和 generation 生成 S3 bucket 别名。恢复时会核对挂载目录、文件系统类型 `fuse.geesefs` 和别名。切换桌面分支保留虚拟机的独立挂载目录。
+Linux 和 macOS 使用挂载 ID 和 generation 生成 S3 bucket 别名。恢复时会核对目录、文件系统类型和别名。macOS 使用该别名作为 NFS 导出路径，并通过当前用户专用的 Unix socket 检查 rclone。切换桌面分支保留虚拟机的独立挂载目录。
 
 
 ## Ubuntu GNOME 与 CSGClaw

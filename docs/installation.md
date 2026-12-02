@@ -17,7 +17,7 @@ Run the following from the repository root. A Mac builds a macOS archive for its
 make -j "$(getconf _NPROCESSORS_ONLN)" package
 ```
 
-Native packaging requires stable Rust, a C compiler, Make, Python 3, Node.js 24 and pnpm 11.1.3 (`npm install -g pnpm@11.1.3`). On macOS install the Xcode Command Line Tools and run `brew install libslirp pkgconf`. Building the Linux archive on macOS or ARM Linux requires Docker Buildx with `linux/amd64` support. A native Linux build needs the libcap-ng and libseccomp development packages (`sudo apt-get install libcap-ng-dev libseccomp-dev fakeroot` on Debian or Ubuntu). To build only the macOS archive, set `PACKAGE_PLATFORMS=macos`.
+Native packaging requires stable Rust, a C compiler, Make, Python 3, Node.js 24 and pnpm 11.1.3 (`npm install -g pnpm@11.1.3`). On macOS install the Xcode Command Line Tools and run `brew install go libslirp pkgconf`. Building the Linux archive on macOS or ARM Linux requires Docker Buildx with `linux/amd64` support. A native Linux build needs the libcap-ng and libseccomp development packages (`sudo apt-get install libcap-ng-dev libseccomp-dev fakeroot` on Debian or Ubuntu). To build only the macOS archive, set `PACKAGE_PLATFORMS=macos`.
 
 The desktop app and command-line tools are written to `target/dist/`.
 
@@ -34,7 +34,7 @@ tar -xzf agentdrive-*.tar.gz
 ./agentdrive-*/install.sh
 ```
 
-The installer copies the CLI, daemon, Sandbox worker and GeeseFS into `~/.local/bin` or a directory passed as its argument. It explains how to install and approve macFUSE, or suggests the FUSE 3 command for the local Linux package manager and checks access to `/dev/fuse`. Run any administrative commands separately.
+The installer copies the CLI, daemon, Sandbox worker and mount client (rclone on macOS, GeeseFS on Linux) into `~/.local/bin` or a directory passed as its argument. On Linux it suggests the FUSE 3 command for the local Linux package manager and checks access to `/dev/fuse`. Run any administrative commands separately.
 
 Use the installed `agentdrived` for `init` and `serve`. For a desktop Sandbox, keep the extracted `sandbox/templates/` and follow the bundled `docs/sandbox.md` to build the Ubuntu disk and configure the kernel and installed worker path.
 
@@ -50,10 +50,10 @@ make -j "$(getconf _NPROCESSORS_ONLN)" verify
 | Platform | Native filesystem requirements | Build |
 | --- | --- | --- |
 | Linux | GeeseFS, FUSE 3 utilities, `/dev/fuse`, permission to mount | Default features |
-| macOS | GeeseFS and [macFUSE](https://macfuse.github.io/) | `make -j "$(sysctl -n hw.ncpu)" build` |
+| macOS | rclone and the built-in NFS client | `make -j "$(sysctl -n hw.ncpu)" build` |
 | Windows | MSVC, [WinFsp 2.1](https://github.com/winfsp/winfsp/releases/tag/v2.1) including its Developer feature | PowerShell: `make -j $env:NUMBER_OF_PROCESSORS build` |
 
-On Linux and macOS, install GeeseFS with `make install-geesefs` and add `$HOME/.local/bin` to the daemon's `PATH`. Set `BINDIR` to choose another installation directory. The installer verifies the upstream binary's SHA-256 digest. Install the platform FUSE driver before mounting. On macOS, approve the macFUSE system software in System Settings and restart if macOS requests it. Windows loads WinFsp from its registered installation path and uses a local NTFS volume for state.
+On Linux and macOS, install the mount client with `make install-mount-client` and add `$HOME/.local/bin` to the daemon's `PATH`. Set `BINDIR` to choose another installation directory. On macOS the build uses Go 1.26.11 to compile the official rclone v1.76.0 source for macOS 12 and later. Both the app and CLI archive include the resulting executable. On Linux the installer verifies the GeeseFS binary’s SHA-256 digest. Install FUSE 3 before mounting on Linux. Windows loads WinFsp from its registered installation path and uses a local NTFS volume for state.
 
 ## Run
 

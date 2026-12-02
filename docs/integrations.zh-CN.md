@@ -2,7 +2,7 @@
 
 [English](integrations.md) | [简体中文](integrations.zh-CN.md)
 
-启动 `agentdrived`。Linux 使用 GeeseFS 和 FUSE，macOS 使用 GeeseFS 和 macFUSE，Windows 使用 WinFsp。挂载路径必须位于 daemon 配置的 `mount_roots` 中。Agent 的执行环境需要能够访问该目录。
+启动 `agentdrived`。Linux 使用 GeeseFS 和 FUSE，macOS 使用 rclone 和系统 NFS 客户端，Windows 使用 WinFsp。挂载路径必须位于 daemon 配置的 `mount_roots` 中。Agent 的执行环境需要能够访问该目录。
 
 ## MCP 与挂载目录
 

@@ -1480,7 +1480,7 @@ impl RevisionTransition for MountService {
             })
             .collect();
         // Shared clients keep their branch alias through a restore or merge. Flush
-        // before taking the branch lock because GeeseFS writes through the gateway.
+        // before taking the branch lock because the native mount client writes through the gateway.
         let mount = if self.supports_shared_writable_mounts() {
             for binding in live.iter().filter(|m| m.state == MountState::Ready) {
                 self.driver.flush(binding).await?;
