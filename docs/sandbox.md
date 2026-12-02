@@ -285,3 +285,13 @@ Web UI 使用 `csgclaw.WORKSPACE_ID.BRANCH_ID.localhost:AGENTDRIVE_PORT` 地址�
 AgentDrive 通过实例专用 vsock 端口 18081 转发到配置的代理。Ubuntu 中的代理入口为 `127.0.0.1:18081`；CSGClaw 继承 `HTTP_PROXY`、`HTTPS_PROXY`，Chromium 使用 `--proxy-server`。本地 CSGClaw、MCP 和 CDP 连接保持使用回环地址。代理设置存放在宿主机 `proxy-settings/BRANCH_ID.json`，该目录不共享给 Ubuntu。停止沙盒会终止对应的代理转发任务。
 
 删除沙盒保留 `/workspace` 分支文件、助手状态和代理设置；同一分支重新创建带助手的沙盒后可继续使用。助手状态包含模型凭据及聊天内容，管理这些数据时应与本机账号数据采用相同的访问权限。
+
+### Apple Silicon 离线桌面包
+
+在 Apple Silicon Mac 上使用 `build-assistant-image.sh` 构建模板。默认读取 `target/ubuntu-csgclaw`，其他目录可以通过 `CSGCLAW_TEMPLATE_DIR` 指定。模板目录下的 `kernel-source/` 可存放配套内核的构建配置、源码信息和许可证，打包时会一并复制。
+
+```sh
+make -j8 package-macos-csgclaw
+```
+
+生成的 `AgentDrive-<version>-macos-arm64-csgclaw.zip` 包含 Ubuntu Desktop + CSGClaw 系统盘、匹配的内核、noVNC 和宿主机网络库。首次打开 App 会校验模板，解压到当前用户的 Drive 数据目录，并配置沙盒。后续启动复用已解压的模板。显式设置的 `AGENTDRIVE_SANDBOX_CONFIG` 或数据目录中的 `sandbox.json` 优先。

@@ -51,6 +51,10 @@ LINUX_BUILD_IMAGE ?= rust:1-bookworm
 .PHONY: package package-macos package-linux package-linux-docker package-native package-binaries
 package: $(addprefix package-,$(PACKAGE_PLATFORMS))
 
+.PHONY: package-macos-csgclaw
+package-macos-csgclaw: export CSGCLAW_TEMPLATE_DIR ?= $(CURDIR)/target/ubuntu-csgclaw
+package-macos-csgclaw: package-macos
+
 ifeq ($(HOST_OS),Darwin)
 package-macos: package-native
 else

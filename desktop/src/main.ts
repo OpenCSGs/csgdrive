@@ -71,7 +71,7 @@ async function connect() {
   try {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     mkdirSync(path.dirname(log), { recursive: true, mode: 0o700 });
-    const settings = await initializeBackend(root, directory);
+    const settings = await initializeBackend(root, directory, () => show(startup({ preparing: "1" })));
     if (quitting) return;
     const instance = startBackend(settings, log, app.getVersion());
     backend = instance;
@@ -103,6 +103,14 @@ if (!app.requestSingleInstanceLock()) {
     contents.on("will-navigate", navigate);
     contents.on("will-redirect", navigate);
     contents.on("will-attach-webview", (event) => event.preventDefault());
+    contents.on("context-menu", (_event, params) => {
+      if (!params.selectionText && !params.isEditable) return;
+      const items: Electron.MenuItemConstructorOptions[] = [];
+      if (params.isEditable) items.push({ role: "cut", enabled: params.editFlags.canCut });
+      items.push({ role: "copy", enabled: params.editFlags.canCopy });
+      if (params.isEditable) items.push({ role: "paste", enabled: params.editFlags.canPaste });
+      Menu.buildFromTemplate(items).popup({ window: BrowserWindow.fromWebContents(contents) ?? undefined });
+    });
     contents.setWindowOpenHandler(({ url }) => {
       const target = destination(url, dashboard);
       if (target === "external") void shell.openExternal(url);

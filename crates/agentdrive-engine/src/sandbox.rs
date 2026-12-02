@@ -459,9 +459,18 @@ impl SandboxService {
             }
         }
         let template_id = template_id.or_else(|| existing.map(|status| status.template_id));
+        let progress_template = match &template_id {
+            Some(id) => id.clone(),
+            None => self
+                .driver
+                .template()
+                .await?
+                .map(|template| template.id)
+                .unwrap_or_else(default_sandbox_template),
+        };
         self.driver
             .report_progress(SandboxStatus {
-                template_id: template_id.clone().unwrap_or_else(default_sandbox_template),
+                template_id: progress_template,
                 services: Vec::new(),
                 id: id.clone(),
                 workspace,

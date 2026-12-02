@@ -36,7 +36,8 @@ module.exports = {
       for (const result of results) {
         for (const artifact of result.artifacts) {
           const arch = result.arch === "x64" ? "amd64" : result.arch;
-          const name = `AgentDrive-${version}-${mac ? "macos" : "linux"}-${arch}${path.extname(artifact)}`;
+          const edition = mac && process.env.CSGCLAW_TEMPLATE_DIR ? "-csgclaw" : "";
+          const name = `AgentDrive-${version}-${mac ? "macos" : "linux"}-${arch}${edition}${path.extname(artifact)}`;
           const dest = path.join(process.env.AGENTDRIVE_PACKAGE_OUTPUT, name);
           const hash = createHash("sha256");
           for await (const chunk of createReadStream(artifact)) hash.update(chunk);
