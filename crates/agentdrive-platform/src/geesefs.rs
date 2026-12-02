@@ -143,6 +143,20 @@ impl Driver {
             if mount_source(&binding.path)?.as_deref() == Some(bucket.as_str()) {
                 detach(&binding.path).await?;
             }
+            #[cfg(target_os = "macos")]
+            let error = if !Path::new("/dev/macfuse0").exists() {
+                let mut error = error;
+                if Path::new("/Library/Filesystems/macfuse.fs").exists() {
+                    error.message.push_str("。请检查 macFUSE 是否已获批准。打开 macOS 拦截提示中的“系统设置”，允许开发者 Benjamin Fleischer 的系统软件，并按提示重新启动 Mac");
+                } else {
+                    error
+                        .message
+                        .push_str("。请从 https://macfuse.io 安装 macFUSE，并按系统提示完成授权");
+                }
+                error
+            } else {
+                error
+            };
             return Err(error);
         }
         group.0 = None;
