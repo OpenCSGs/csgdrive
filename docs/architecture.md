@@ -14,7 +14,7 @@
 | `drive-s3`, `drive-s3-store` | S3 requests, multipart uploads, mount bindings and SQLite write reservations |
 | `agentdrive-s3` | Upload, download and verify file contents |
 | `agentdrive-opencsg` | Codes file transfer, chunk verification and optional XNet |
-| `agentdrive-platform` | GeeseFS mounts on Linux, rclone NFS mounts on macOS, WinFsp on Windows, confined host directories and clock |
+| `agentdrive-platform` | rclone mounts using Linux FUSE, macOS NFS or Windows WinFsp, confined host directories and clock |
 | `agentdrive-mcp` | Typed tools, local HTTP routing, dashboard and settings HTTP API, client, stdio forwarding |
 | `agentdrive-test-support` | Deterministic clocks, mount and storage doubles, injected outages and lost acknowledgements |
 | `agentdrived` / `agentdrive` | Daemon lifecycle and command-line client |
@@ -114,9 +114,9 @@ Branch mutexes still coordinate file operations and snapshots. Cache misses and 
 
 A `ReplicaService` shares four upload permits across publication operations. Objects use streaming interfaces. Failure stops scheduling further objects, drains scheduled transfers for cleanup, releases permits and leaves retryable jobs; incomplete dependencies cannot be published through a BranchRef. New dependencies and objects outside the current remote reference receive full integrity verification. Common immutable subtrees retained by the current remote branch reference are reused without another transfer or integrity scan.
 
-## Automatic collaboration
+## Native branch mounts
 
-On Linux and macOS, the local mount driver registers a bucket alias with the gateway, then starts GeeseFS (Linux) or rclone nfsmount (macOS) on the requested directory. External S3 clients and both mount clients use the same workspace engine. WinFsp calls the engine through the `FileSystem` interface. The engine persists branch metadata in SQLite. Remote writer acquisition and recovery on WinFsp use conditional reference updates.
+Each local mount has a generation-specific S3 bucket alias. All three platforms use rclone to access this alias through the local S3 gateway. Multiple mounts can write to the same branch. The daemon waits for uploads before saving or switching the branch.
 
 ## Configuration lifecycle
 
@@ -152,7 +152,7 @@ For a follower with all accepted changes already saved, `fsync` verifies durabil
 
 Cache collection reads a consistent retention snapshot and traverses object graphs without the exclusive object barrier. Before each deletion batch of at most 32 objects, it tries to acquire that barrier and rechecks branch roots, queued publications, retained revisions, history indexes, candidates and pins. Busy writers or changed retention roots defer collection. Reader leases and confirmation state are checked again during deletion. Each affected directory is synchronized once per deletion batch. Capacity accounting uses bytes actually removed; a leased object does not prevent trying later eligible objects. Concurrent collectors are excluded.
 
-A lifecycle gate serializes mount changes, restore, merge apply, ownership transfer, and cancellation. File handles carry mount and branch generations. Generation changes reject stale handles. A mount path has one active binding, and a branch has at most one writable mount.
+A lifecycle gate serializes mount changes, restore, merge apply, ownership transfer, and cancellation. File handles carry mount and branch generations. Generation changes reject stale handles. Each mount path has one active binding. Multiple paths can bind to the same writable branch.
 
 Each state directory persists one `location_id`. Therefore `workspace_selections(workspace, branch)` records the branch selected by that location for each workspace. The workspace creator selects its root branch. A different location’s first writable mount creates and selects an owned branch in one transaction, using the latest published working root of the root branch identified by `Workspace.initial_revision`. Repeated connections, unmounting, path changes and restarts reuse this selection. `branch_switch` changes it explicitly. Matching requests from the same principal share the existing mount binding; ending an Agent connection leaves that binding available.
 

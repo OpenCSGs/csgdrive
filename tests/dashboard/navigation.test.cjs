@@ -473,3 +473,25 @@ test('collapsed and mobile navigation keep workspace creation accessible', async
   }
   assert.equal(data.creations,undefined);
 });
+
+test('OpenCSG Drive generates rclone commands for both terminal types and access modes', async t => {
+  const {page} = await setup(t);
+  await page.route('**/api/opencsg-drive/browse', route => route.fulfill({json:{
+    bucket:'example', prefix:"editor's/", user_id:'example', writable:true,
+    iam:'http://localhost:19851', s3:'http://localhost:7070', entries:[], sent_shares:[], received_shares:[]
+  }}));
+  await page.goto(endpoint+'/'); await settled(page);
+  await page.locator('#opencsg-drive-nav').click();
+  await page.locator('#connect [name=user]').fill('example');
+  await page.locator('#connect button').click();
+  await page.locator('[data-tab=mount]').click();
+  const command = page.locator('#opencsg-drive-page #command');
+  await page.locator('#mount-shell').selectOption('powershell');
+  assert.match(await command.textContent(), /rclone\.exe mount \(':s3:example\/editor''s\/'\)/);
+  assert.match(await command.textContent(), /--read-only/);
+  await page.locator('#mount-mode').selectOption('rw');
+  assert.doesNotMatch(await command.textContent(), /--read-only/);
+  await page.locator('#mount-shell').selectOption('sh');
+  assert.match(await command.textContent(), /Darwin\) set -- nfsmount/);
+  assert.match(await command.textContent(), /Linux\) set -- mount/);
+});

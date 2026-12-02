@@ -68,28 +68,28 @@ with tempfile.TemporaryDirectory(prefix='agentdrive-switch-') as temporary:
             proxy.wait()
         proxy.stdout.close()
 
-    def call(tool, request, request_id=None, error=None):
+    def call(tool, request, request_id=None, allow_busy=False):
         calls.append(tool)
         arguments = request if request_id is None else {'request_id': request_id, 'request': request}
         response = rpc('tools/call', {'name': tool, 'arguments': arguments})
         result = response['structuredContent']
-        if error:
-            assert response.get('isError') is True and result['error']['code'] == error, result
+        if allow_busy and result.get('error'):
+            assert response.get('isError') is True and result['error']['code'] == 'MOUNT_BUSY', result
         else:
             assert not response.get('isError') and not result.get('error'), result
         print(tool, json.dumps(result), flush=True)
         return result
 
-    def switch(branch, request_id, error=None):
+    def switch(branch, request_id, allow_busy=False):
         count = len(calls)
-        result = call('branch_switch', {'workspace': workspace, 'branch': branch}, request_id, error)
+        result = call('branch_switch', {'workspace': workspace, 'branch': branch}, request_id, allow_busy)
         assert calls[count:] == ['branch_switch']
-        if error is None:
+        if not result.get('error'):
             assert result['phase'] == 'complete' and result['mount_ready'] is True, result
         return result
 
     try:
-        daemon = subprocess.Popen([str(binaries / ('agentdrived' + exe)), 'serve', '--config', str(config_path)], stdout=log, stderr=log)
+        daemon = subprocess.Popen([str(binaries / ('agentdrived' + exe)), 'serve', '--desktop', '--config', str(config_path)], stdin=subprocess.PIPE, stdout=log, stderr=log)
         for _ in range(100):
             assert daemon.poll() is None, (root / 'daemon.log').read_text(encoding='utf-8')
             try:
@@ -110,13 +110,12 @@ with tempfile.TemporaryDirectory(prefix='agentdrive-switch-') as temporary:
             stream.flush()
             os.fsync(stream.fileno())
         holder = subprocess.Popen([os.sys.executable, '-c', 'import time; time.sleep(60)'], cwd=path)
-        if os.name == 'nt':
-            initial = switch(main, 'to-main', error='MOUNT_BUSY')
+        initial = switch(main, 'to-main', allow_busy=os.name == 'nt')
+        assert holder.poll() is None
+        if initial.get('error'):
             assert initial['error']['retryable']
             assert call('workspace_status', {'workspace': workspace})['selected_branch'] == feature
         else:
-            initial = switch(main, 'to-main')
-            assert holder.poll() is None
             assert (path / 'main.txt').read_text(encoding='utf-8') == 'main content'
         holder.terminate()
         holder.wait(timeout=10)
@@ -141,7 +140,7 @@ with tempfile.TemporaryDirectory(prefix='agentdrive-switch-') as temporary:
         if proxy is not None and proxy.poll() is None:
             stop_proxy()
         if daemon is not None:
-            daemon.terminate()
+            daemon.stdin.close()
             try:
                 daemon.wait(timeout=15)
             except subprocess.TimeoutExpired:

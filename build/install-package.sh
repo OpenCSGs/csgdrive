@@ -10,8 +10,8 @@ say() {
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 case "$(uname -s)" in
-    Darwin) os=macos; client=rclone ;;
-    Linux) os=linux; client=geesefs ;;
+    Darwin) os=macos ;;
+    Linux) os=linux ;;
     *) say "This package supports macOS or Linux." "此安装包支持 macOS 或 Linux。" >&2; exit 1 ;;
 esac
 case "$(uname -m)" in
@@ -29,7 +29,7 @@ if [ "$#" -gt 1 ]; then echo "Usage: $0 [--check | bin-directory]" >&2; exit 2; 
 if [ "${1:-}" != --check ]; then
     bindir=${1:-"$HOME/.local/bin"}
     mkdir -p "$bindir"
-    for file in agentdrive agentdrived agentdrive-sandbox-worker "$client"; do
+    for file in agentdrive agentdrived agentdrive-sandbox-worker rclone; do
         install -m 755 "$root/bin/$file" "$bindir/$file"
     done
     say "Installed Drive in $bindir." "Drive 已安装到 ${bindir}。"

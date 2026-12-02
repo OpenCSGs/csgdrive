@@ -6,11 +6,8 @@ use std::{
     sync::Arc,
 };
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(agentdrive_native_mount)]
 #[path = "s3_mount.rs"]
-mod implementation;
-#[cfg(windows)]
-#[path = "winfsp.rs"]
 mod implementation;
 
 pub struct NativeMountDriver {
@@ -26,7 +23,7 @@ impl std::fmt::Debug for NativeMountDriver {
     }
 }
 impl NativeMountDriver {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(agentdrive_native_mount)]
     pub fn configure_s3_gateway(
         &self,
         endpoint: String,
@@ -55,19 +52,7 @@ impl NativeMountDriver {
 #[async_trait]
 impl MountDriver for NativeMountDriver {
     fn supports_shared_writable_mounts(&self) -> bool {
-        cfg!(any(target_os = "linux", target_os = "macos"))
-    }
-
-    fn supports_automatic_collaboration(&self) -> bool {
-        cfg!(windows)
-    }
-
-    fn handle_tracking_scope(&self) -> HandleTrackingScope {
-        if cfg!(windows) {
-            HandleTrackingScope::Native
-        } else {
-            HandleTrackingScope::Protocol
-        }
+        cfg!(agentdrive_native_mount)
     }
 
     async fn normalize_path(&self, path: &Path) -> Result<PathBuf> {
@@ -98,16 +83,21 @@ impl MountDriver for NativeMountDriver {
         }
         // A disconnected NFS volume can block stat calls. The kernel mount table
         // already identifies this exact directory below the canonical, allowed parent.
-        #[cfg(target_os = "macos")]
+        #[cfg(agentdrive_native_mount)]
         if implementation::is_mount_point(&path)? {
             return Ok(path);
         }
-        if std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_symlink())
-        {
+        if std::fs::symlink_metadata(&path).is_ok_and(|metadata| {
             #[cfg(windows)]
-            if self.implementation.owns_mount_path(&path) {
-                return Ok(path);
+            {
+                use std::os::windows::fs::MetadataExt;
+                metadata.file_attributes() & 0x400 != 0
             }
+            #[cfg(not(windows))]
+            {
+                metadata.file_type().is_symlink()
+            }
+        }) {
             return Err(Error::new(
                 ErrorCode::PermissionDenied,
                 "mount path must not be a symbolic link",
@@ -116,20 +106,14 @@ impl MountDriver for NativeMountDriver {
         Ok(path)
     }
 
-    async fn mount(&self, spec: MountSpec, file_system: Arc<dyn FileSystem>) -> Result<()> {
+    async fn mount(&self, spec: MountSpec, _file_system: Arc<dyn FileSystem>) -> Result<()> {
         self.normalize_path(&spec.binding.path).await?;
-        #[cfg(windows)]
+        #[cfg(agentdrive_native_mount)]
         {
-            self.implementation.mount(spec, file_system).await
-        }
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        {
-            let _ = file_system;
             self.implementation.mount(&spec.binding).await
         }
         #[cfg(not(agentdrive_native_mount))]
         {
-            let _ = file_system;
             Err(Error::new(
                 ErrorCode::Unsupported,
                 "native mounts are unavailable on this platform",
@@ -137,19 +121,9 @@ impl MountDriver for NativeMountDriver {
         }
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(agentdrive_native_mount)]
     async fn flush(&self, binding: &MountBinding) -> Result<()> {
         self.implementation.flush(binding).await
-    }
-
-    #[cfg(windows)]
-    async fn open_handles(&self, binding: &MountBinding) -> Result<usize> {
-        self.implementation.open_handles(binding).await
-    }
-
-    #[cfg(windows)]
-    async fn rebind(&self, previous: &MountBinding, next: &MountBinding) -> Result<()> {
-        self.implementation.rebind(previous, next).await
     }
 
     async fn unmount(&self, binding: &MountBinding) -> Result<()> {
@@ -181,11 +155,11 @@ impl MountDriver for NativeMountDriver {
 
     async fn detach_disconnected(&self, binding: &MountBinding) -> Result<bool> {
         self.normalize_path(&binding.path).await?;
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(agentdrive_native_mount)]
         {
             self.implementation.detach_disconnected(binding).await
         }
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        #[cfg(not(agentdrive_native_mount))]
         {
             Ok(false)
         }
@@ -198,11 +172,11 @@ impl MountDriver for NativeMountDriver {
         }
         #[cfg(target_os = "linux")]
         {
-            "geesefs"
+            "rclone-fuse"
         }
         #[cfg(windows)]
         {
-            "windows-winfsp"
+            "rclone-winfsp"
         }
         #[cfg(not(agentdrive_native_mount))]
         {

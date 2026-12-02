@@ -14,7 +14,7 @@ The workflow tests exercise concurrent request retries, atomic append, rename wi
 
 Directory conversion tests cover initial `main` contents in a new workspace, import into an existing workspace, required Agent restart acknowledgement, preserved backups, invalid input, and retry after mount failure and daemon restart.
 
-`verify` runs rustfmt, Clippy with warnings denied, workspace tests, and `tests/architecture.py`. The architecture check validates production crate dependencies, keeps database/native-driver/protocol adapters out of the core, requires inherited workspace lint settings, and checks Python test syntax. Default Make builds use the committed lockfile. CI runs these checks on Linux, macOS and Windows; Linux and Windows additionally run the native branch-switch smoke suite. On Windows use `PYTHON=python` if `python3` is unavailable.
+`verify` runs rustfmt, Clippy with warnings denied, workspace tests, and `tests/architecture.py`. The architecture check validates production crate dependencies, keeps database/native-driver/protocol adapters out of the core, requires inherited workspace lint settings, and checks Python test syntax. Default Make builds use the committed lockfile. CI runs these checks and the native branch-switch smoke suite on Linux, macOS and Windows. On Windows use `PYTHON=python` if `python3` is unavailable.
 
 CLI and MCP smoke tests decode process output and daemon files explicitly as UTF-8, including on Windows hosts with a different system code page. The upload concurrency test uses a four-request barrier and verifies that failed transfers release every permit.
 
@@ -44,16 +44,11 @@ The isolated FUSE-T/RustFS run preserved the adoption path, switched branches th
 
 For Linux or macOS, install the mount client and platform prerequisites listed in [installation](installation.md). Build the daemon and CLI, then run `python3 tests/branch_switch_smoke.py` to exercise the real mounted directory.
 
-On Windows, run the native filesystem tests with WinFsp installed:
+On Windows with rclone and WinFsp installed, exercise writable branch mounts and read-only snapshots in PowerShell.
 
 ```powershell
-make -j $env:NUMBER_OF_PROCESSORS test CARGO_FLAGS='-p agentdrive-platform --test native_mount -- --ignored --nocapture'
-```
-
-The WinFsp wrapper's null volume-flush regression is tested separately on Windows:
-
-```powershell
-make -j $env:NUMBER_OF_PROCESSORS test CARGO_FLAGS='--manifest-path vendor/winfsp_wrs/Cargo.toml --lib'
+python -m pip install boto3==1.44.12
+make -j $env:NUMBER_OF_PROCESSORS drive-s3-verify PYTHON=python NATIVE_MOUNT_TEST=--native-mount
 ```
 
 ## S3 / RustFS
@@ -108,7 +103,7 @@ With the native driver installed and a native-mount build available, run:
 python3 tests/branch_switch_smoke.py
 ```
 
-The stdio MCP test switches between branches while another process uses the mounted directory, then checks the contents at the same path and replays the request. The Windows case checks WinFsp’s busy response before retrying.
+The stdio MCP test switches between branches while another process uses the mounted directory, then checks the contents at the same path and replays the request.
 
 ## Metadata and publication performance
 

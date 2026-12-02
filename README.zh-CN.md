@@ -132,10 +132,10 @@ Linux x86_64 使用 KVM 或 PVM。macOS 12 及以上版本使用 Apple 的 Virtu
 
 ## 开始使用
 
-目前从源码构建，支持 Linux、macOS 和 Windows。macOS 使用 rclone 和系统 NFS 客户端。Linux 使用 GeeseFS 和 FUSE 3。Windows 使用 WinFsp。[安装、平台依赖与启动命令](docs/installation.zh-CN.md)
+目前从源码构建，支持 Linux、macOS 和 Windows。macOS 使用 rclone 和系统 NFS 客户端。Linux 和 Windows 使用 rclone mount，分别依赖 FUSE 3 和 WinFsp。[安装、平台依赖与启动命令](docs/installation.zh-CN.md)
 
 - [配置远程存储](docs/configuration.zh-CN.md)：本地模式、S3、RustFS、Scion、OpenCSG Codes 与多台机器配置。
 - [操作与恢复](docs/operations.zh-CN.md)：远端确认、交接、分支合并及异常恢复。
 - [文档目录](docs/README.zh-CN.md)：完整使用参考与开发文档。
 
-AgentDrive 使用 Apache-2.0 许可证。包含的组件保留各自许可证，包括 WinFsp Rust wrapper（MIT）及 `sandbox/hypervisor` 中源自 CubeSandbox 的 hypervisor。模板软件保留各自许可条款与来源记录。
+AgentDrive 使用 Apache-2.0 许可证。包含的组件保留各自许可证，包括 rclone（MIT）及 `sandbox/hypervisor` 中源自 CubeSandbox 的 hypervisor。模板软件保留各自许可条款与来源记录。

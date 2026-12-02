@@ -75,7 +75,7 @@ export function createManagementPage({api, element, container, kind, changed, on
         ? '跟随所选分支，首次修改时申请写权限。'
         : inputs.access.value === 'read_only' && branch && !branch.local
         ? `只读挂载固定到保存版本 ${(branch.autosave_head || branch.formal_head).slice(0,8)}。`
-        : '目录位于当前 AgentDrive 所在机器。一个分支在本机只能有一个读写挂载点。';
+        : '目录位于当前 AgentDrive 所在机器。多个目录可以同时挂载并修改同一分支。';
       return;
     }
     source.show(project, branch, snapshot.revisions);
@@ -127,7 +127,7 @@ export function createManagementPage({api, element, container, kind, changed, on
     locationLabel.textContent = `本机 location ${data.status.location.slice(0,8)}`;
     const requested = new URLSearchParams(location.search).get('branch');
     options(branchInput, eligible().map(branch => [branch.id, branch.name]), requested || data.status.selected_branch);
-    hint.textContent = mounts ? '目录位于当前 AgentDrive 所在机器。一个分支在本机只能有一个读写挂载点。' : '选择准确的来源内容；创建完成后，可以切换使用或挂载到本机目录。';
+    hint.textContent = mounts ? '目录位于当前 AgentDrive 所在机器。多个目录可以同时挂载并修改同一分支。' : '选择准确的来源内容；创建完成后，可以切换使用或挂载到本机目录。';
     sourceOptions(); if (!mounts) renderRows(); runner.show(project); updateBusy(); if (collaboration) collaboration.show(data);
   }
   function clear() { for (const control of sandboxControls.values()) control.dispose(); sandboxControls.clear(); snapshot = null; project = null; rows.replaceChildren(); form.reset(); if (source) source.clear(); if (collaboration) collaboration.clear(); runner.clear(); content.hidden = true; }

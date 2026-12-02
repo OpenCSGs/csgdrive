@@ -6,6 +6,7 @@ from datetime import timedelta
 import json
 import os
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -152,9 +153,9 @@ def run(binary, *, native_mount=False):
         config = Path(directory) / "agentdrive.json"
         if not config.exists():
             subprocess.run([binary, "init", "--directory", directory, "--listen", f"127.0.0.1:{ui_port}"], check=True)
-        process = subprocess.Popen([binary, "serve", "--config", config, "--drive-s3-listen", f"127.0.0.1:{s3_port}",
+        process = subprocess.Popen([binary, "serve", "--desktop", "--config", config, "--drive-s3-listen", f"127.0.0.1:{s3_port}",
                                     "--drive-s3-admin-port", str(admin_port)],
-                                   env={**os.environ, "DRIVE_S3_ACCESS_KEY": "drive-demo", "DRIVE_S3_SECRET_KEY": "drive-demo-secret"})
+                                   stdin=subprocess.PIPE, env={**os.environ, "DRIVE_S3_ACCESS_KEY": "drive-demo", "DRIVE_S3_SECRET_KEY": "drive-demo-secret"})
         try:
             deadline = time.monotonic() + 15
             while time.monotonic() < deadline:
@@ -172,7 +173,7 @@ def run(binary, *, native_mount=False):
             raise
 
     def stop(process):
-        process.terminate()
+        process.stdin.close()
         assert process.wait(timeout=30) == 0
 
     def post(path, **fields):
@@ -281,9 +282,18 @@ def run(binary, *, native_mount=False):
                     f.write(b"from desktop")
                     f.flush()
                     os.fsync(f.fileno())
+                # Exercise the random writes and rename used by desktop editors.
+                temporary = path / "draft.tmp"
+                temporary.write_bytes(b"before")
+                with temporary.open("r+b") as stream:
+                    stream.seek(2)
+                    stream.write(b"XY")
+                    stream.truncate(5)
+                temporary.rename(path / "renamed.txt")
                 saved = command("mount_save", "desktop-save", mount=mounted["id"],
                                 expected_binding_generation=mounted["generation"])
                 assert s3.get_object(Bucket=pair[0], Key="desktop.txt")["Body"].read() == b"from desktop"
+                assert s3.get_object(Bucket=pair[0], Key="renamed.txt")["Body"].read() == b"beXYr"
                 revision = saved["result"]["revision"]
                 peer = path.with_name("peer")
                 peer_mount = command("mount_prepare", "peer-attach", workspace=workspace,
@@ -295,6 +305,17 @@ def run(binary, *, native_mount=False):
                 while not (path / "from-peer.txt").exists() and time.monotonic() < deadline:
                     time.sleep(.1)
                 assert (path / "from-peer.txt").read_bytes() == b"second writable mount"
+                # Two editors can open the same file. The last successful upload wins.
+                with (peer / "desktop.txt").open("r+b") as second:
+                    (path / "desktop.txt").write_bytes(b"first editor")
+                    command("mount_save", "save-first-editor", mount=mounted["id"],
+                            expected_binding_generation=mounted["generation"])
+                    assert s3.get_object(Bucket=pair[0], Key="desktop.txt")["Body"].read() == b"first editor"
+                    second.write(b"second editor")
+                    second.truncate()
+                command("mount_save", "save-second-editor", mount=peer_mount["id"],
+                        expected_binding_generation=peer_mount["generation"])
+                assert s3.get_object(Bucket=pair[0], Key="desktop.txt")["Body"].read() == b"second editor"
                 if sys.platform == "darwin":
                     peer_pid = eject_macos_volume(peer, peer_mount)
                 command("mount_unmount", "peer-close", mount=peer_mount["id"], generation=peer_mount["generation"])
@@ -340,7 +361,7 @@ def run(binary, *, native_mount=False):
         process = start(directory)
         try:
             if native_mount:
-                assert os.path.ismount(path), "daemon did not restore the branch mount"
+                assert (path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT if os.name == "nt" else os.path.ismount(path)), "daemon did not restore the branch mount"
                 assert (path / "restart.txt").read_bytes() == b"before restarting"
             assert s3.get_object(Bucket=pair[1], Key="note.txt")["Body"].read() == b"west"
             status = manage("status", bucket=a)

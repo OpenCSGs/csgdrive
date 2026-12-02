@@ -34,7 +34,7 @@ tar -xzf agentdrive-*.tar.gz
 ./agentdrive-*/install.sh
 ```
 
-The installer copies the CLI, daemon, Sandbox worker and mount client (rclone on macOS, GeeseFS on Linux) into `~/.local/bin` or a directory passed as its argument. On Linux it suggests the FUSE 3 command for the local Linux package manager and checks access to `/dev/fuse`. Run any administrative commands separately.
+The installer copies the CLI, daemon, Sandbox worker and rclone mount client into `~/.local/bin` or a directory passed as its argument. On Linux it suggests the FUSE 3 command for the local Linux package manager and checks access to `/dev/fuse`. Run any administrative commands separately.
 
 Use the installed `agentdrived` for `init` and `serve`. For a desktop Sandbox, keep the extracted `sandbox/templates/` and follow the bundled `docs/sandbox.md` to build the Ubuntu disk and configure the kernel and installed worker path.
 
@@ -49,11 +49,11 @@ make -j "$(getconf _NPROCESSORS_ONLN)" verify
 
 | Platform | Native filesystem requirements | Build |
 | --- | --- | --- |
-| Linux | GeeseFS, FUSE 3 utilities, `/dev/fuse`, permission to mount | Default features |
+| Linux | rclone, FUSE 3 utilities, `/dev/fuse`, permission to mount | Default features |
 | macOS | rclone and the built-in NFS client | `make -j "$(sysctl -n hw.ncpu)" build` |
-| Windows | MSVC, [WinFsp 2.1](https://github.com/winfsp/winfsp/releases/tag/v2.1) including its Developer feature | PowerShell: `make -j $env:NUMBER_OF_PROCESSORS build` |
+| Windows | rclone and [WinFsp 2.1](https://github.com/winfsp/winfsp/releases/tag/v2.1) | MSVC, PowerShell: `make -j $env:NUMBER_OF_PROCESSORS build` |
 
-On Linux and macOS, install the mount client with `make install-mount-client` and add `$HOME/.local/bin` to the daemon's `PATH`. Set `BINDIR` to choose another installation directory. On macOS the build uses Go 1.26.11 to compile the official rclone v1.76.0 source for macOS 12 and later. Both the app and CLI archive include the resulting executable. On Linux the installer verifies the GeeseFS binary’s SHA-256 digest. Install FUSE 3 before mounting on Linux. Windows loads WinFsp from its registered installation path and uses a local NTFS volume for state.
+Use `make install-mount-client` (`make install-mount-client PYTHON=python` in PowerShell) to install rclone in `~/.local/bin`. Set `BINDIR` to choose another directory. Add that directory to the daemon’s `PATH`. The macOS and Linux packages include rclone. Windows users need the WinFsp runtime and a state directory on local NTFS.
 
 ## Run
 

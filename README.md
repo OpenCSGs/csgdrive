@@ -120,10 +120,10 @@ Use `branch_switch` to mount the selected branch at the current project path.
 
 ## Get started
 
-Build from source on Linux, macOS or Windows. macOS uses rclone and the built-in NFS client. Linux uses GeeseFS and FUSE 3. Windows uses WinFsp. [Installation, dependencies and startup commands](docs/installation.md)
+Build from source on Linux, macOS or Windows. macOS uses rclone and the built-in NFS client. Linux and Windows use rclone mount with FUSE 3 and WinFsp respectively. [Installation, dependencies and startup commands](docs/installation.md)
 
 - [Remote storage configuration](docs/configuration.md): local storage, S3, RustFS, Scion, OpenCSG Codes and multiple machines.
 - [Operations and recovery](docs/operations.md): publication confirmation, handoffs, merging and recovery.
 - [Documentation index](docs/README.md): complete usage references and developer documentation.
 
-AgentDrive is licensed under Apache-2.0. Included components retain their licenses, including the WinFsp Rust wrapper (MIT) and the CubeSandbox-derived hypervisor under `sandbox/hypervisor`. Template software has its own license terms and source records.
+AgentDrive is licensed under Apache-2.0. Included components retain their licenses, including rclone (MIT) and the CubeSandbox-derived hypervisor under `sandbox/hypervisor`. Template software has its own license terms and source records.

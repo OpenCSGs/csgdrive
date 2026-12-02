@@ -2,7 +2,7 @@
 
 [English](integrations.md) | [简体中文](integrations.zh-CN.md)
 
-启动 `agentdrived`。Linux 使用 GeeseFS 和 FUSE，macOS 使用 rclone 和系统 NFS 客户端，Windows 使用 WinFsp。挂载路径必须位于 daemon 配置的 `mount_roots` 中。Agent 的执行环境需要能够访问该目录。
+启动 `agentdrived`。三个平台均使用 rclone。Linux 需要 FUSE 3，macOS 使用系统 NFS 客户端，Windows 需要 WinFsp。挂载路径必须位于 daemon 配置的 `mount_roots` 中。Agent 的执行环境需要能够访问该目录。
 
 ## MCP 与挂载目录
 
@@ -26,7 +26,7 @@ agentdrive mount --workspace "$WORKSPACE" "$AGENTDRIVE_DIRECTORY/mounts/project"
 
 `location_id` 属于 daemon 的数据目录，重启后保持不变。本机重复挂载同一工作区会复用选中的分支。多个远端 sandbox 共享分支时，每份 CSI 卷使用同一 AgentDrive 服务上的独立 bucket 别名，绑定到相同的 workspace ID 和 branch ID。该服务的档案室可以直接查看分支文件。[S3 挂载配置](../apps/drive-s3/README.md)
 
-同一个 principal 使用相同路径和参数重复挂载会返回已有 binding，多个 Agent 可以共享目录。其他 principal 即使具有 `manage` 权限，也无法复用该 binding。共享目录中的文件修改与分支切换影响全部使用者。每个分支可以同时拥有一个可写的桌面目录和一个独立的本机 sandbox 挂载。更换桌面目录时，需要卸载原目录。卸载和 Agent 断开都保留本机分支选择。需要隔离工作内容时，通过 CLI 或 MCP 显式创建分支。
+同一个 principal 使用相同路径和参数重复挂载会返回已有 binding，多个 Agent 可以共享目录。其他 principal 即使具有 `manage` 权限，也无法复用该 binding。共享目录中的文件修改与分支切换影响全部使用者。桌面和本机 Sandbox 可以在不同目录同时挂载并修改同一分支。卸载和 Agent 断开都保留本机分支选择。需要隔离工作内容时，通过 CLI 或 MCP 显式创建分支。
 
 MCP 返回 `result.binding`，其中包含 `id`、`branch`、`path` 和 `generation`。Agent 使用返回路径执行文件操作。MCP 连接本身不会改变 Agent 的工作目录或文件访问权限。保存当前挂载可调用 `mount_save`，参数为 `mount` 和 `expected_binding_generation`；保存请求不会创建新分支。
 
@@ -60,7 +60,7 @@ Agent 可以使用常用文件工具读写挂载目录。刷新文件内容后�
 
 ## 分支与 Dashboard
 
-`agentdrive branch create` 和 MCP `branch_create` 显式创建分支，保持原有选择。`agentdrive branch switch` 和 MCP `branch_switch` 保存原分支并更新当前 location 的 workspace 选择。CLI 和 MCP 均在一次调用中完成切换。Windows 上，如果 WinFsp 报告目录占用，请关闭对应文件或目录，使用相同 request ID 重试。其他错误保留具体原因。
+`agentdrive branch create` 和 MCP `branch_create` 显式创建分支，保持原有选择。`agentdrive branch switch` 和 MCP `branch_switch` 保存原分支并更新当前 location 的 workspace 选择。CLI 和 MCP 均在一次调用中完成切换。其他错误保留具体原因。
 
 旧数据库保留已有分支和选择。没有选择且只有一个可写本机分支时自动复用；存在多个可写本机分支时，使用 `branch_switch` 明确选择。
 
@@ -75,7 +75,7 @@ Agent 可以使用常用文件工具读写挂载目录。刷新文件内容后�
 
 顶部显示当前工作区的工作分支数量、本机挂载点数量、被就绪挂载使用的不同分支数量和远程同步状态。挂载点统计排除已释放记录，准备中、暂停和待恢复记录保留并显示状态。分支图按 `source_branch` 与 `base_revision` 连接到创建来源版本，点击版本可查看信息；来源版本可能是 commit、自动保存或检查点。“默认”表示本机未指定 branch 时的选择，“已挂载”显示就绪目录数量。
 
-**挂载点管理**（`/mounts`）提供分支、本机目录和访问方式选择，支持创建挂载点、保存目录内容和卸载。一个分支在本机只能有一个读写挂载点。目录需要位于 daemon 配置的 `mount_roots` 中；这里只管理当前 AgentDrive 所在机器的目录。
+**挂载点管理**（`/mounts`）提供分支、本机目录和访问方式选择，支持创建挂载点、保存目录内容和卸载。一个分支可以在本机多个目录同时读写。目录需要位于 daemon 配置的 `mount_roots` 中；这里只管理当前 AgentDrive 所在机器的目录。
 
 页面中的 **分支与挂载关系** 通过关系查询接口显示写入所属 location、本机挂载路径、principal、访问模式、挂载状态和创建来源。支持搜索分支名称、本机目录、使用者和短 ID，以及按照分支、写入所属 location、本机挂载情况筛选。“更多筛选”提供具体挂载状态、挂载位置、完整 mount ID 和已释放记录。查询条件保存在 URL 中，清空筛选恢复全部分支。每页最多显示 50 条，点击“继续加载”读取后续记录；刷新保留条件并重新读取第一页。展开记录详情可查看远端观测版本与时间，展开创建来源可查看创建时捕获的内容对象。远端挂载、远端默认分支和机器在线状态标记为未知。
 

@@ -4,7 +4,7 @@ TARGETS ?= --all-targets
 FEATURES ?=
 CARGO_FLAGS = --locked --workspace $(if $(FEATURES),--features $(FEATURES),)
 
-.PHONY: install-mount-client install-geesefs all build check test fmt fmt-check clippy architecture verify sandbox-verify drive-s3-verify clean
+.PHONY: install-mount-client all build check test fmt fmt-check clippy architecture verify sandbox-verify drive-s3-verify clean
 all: build
 build:
 	+$(CARGO) build $(CARGO_FLAGS)
@@ -38,10 +38,7 @@ clean:
 	$(CARGO) clean
 
 install-mount-client:
-	sh build/install-$(if $(filter Darwin,$(HOST_OS)),rclone,geesefs).sh "$(or $(BINDIR),$(HOME)/.local/bin)"
-
-install-geesefs:
-	sh build/install-geesefs.sh "$(or $(BINDIR),$(HOME)/.local/bin)"
+	$(PYTHON) build/install-rclone.py $(if $(BINDIR),"$(BINDIR)")
 
 HOST_OS := $(shell uname -s)
 PACKAGE_PLATFORMS ?= $(if $(filter Darwin,$(HOST_OS)),macos linux,linux)

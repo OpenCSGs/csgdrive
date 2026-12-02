@@ -1,124 +1,124 @@
 use super::*;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
-use std::path::PathBuf;
+#[cfg_attr(windows, path = "rclone/control_windows.rs")]
+#[cfg_attr(unix, path = "rclone/control_unix.rs")]
+mod control;
+#[cfg_attr(windows, path = "rclone/windows.rs")]
+#[cfg_attr(target_os = "macos", path = "rclone/macos.rs")]
+#[cfg_attr(target_os = "linux", path = "rclone/linux.rs")]
+mod host;
+pub(super) use host::{detach, mount_source};
 
-pub(super) const CLIENT: &str = "rclone nfsmount";
-
-fn socket_path(bucket: &str) -> Result<PathBuf> {
-    // rclone's control API can operate on files. Keep its Unix sockets accessible only to this user.
-    let uid = rustix::process::geteuid().as_raw();
-    let dir = PathBuf::from(format!("/tmp/agentdrive-rclone-{uid}"));
-    match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-        Err(e) => return Err(e.into()),
-    }
-    let meta = dir.symlink_metadata()?;
-    if !meta.is_dir() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
-        return Err(Error::invalid(
-            "rclone control directory must be private and owned by this user",
-        ));
-    }
-    Ok(dir.join(format!("{bucket}.sock")))
+#[cfg(unix)]
+pub(super) fn source_name(bucket: &str) -> String {
+    bucket.to_owned()
 }
-
-fn control_client(bucket: &str) -> Result<reqwest::Client> {
-    reqwest::Client::builder()
-        .no_proxy()
-        .unix_socket(socket_path(bucket)?)
-        .timeout(Duration::from_secs(5))
-        .build()
-        .map_err(|e| Error::new(ErrorCode::Io, e.to_string()))
-}
-
-fn control_running(bucket: &str) -> Result<bool> {
-    use std::io::ErrorKind;
-    match std::os::unix::net::UnixStream::connect(socket_path(bucket)?) {
-        Ok(_) => Ok(true),
-        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => {
-            Ok(false)
-        }
-        Err(e) => Err(e.into()),
-    }
-}
+#[cfg(windows)]
+pub(super) use host::source_name;
 
 pub(super) fn command(binding: &MountBinding, bucket: &str, endpoint: &str) -> Result<Command> {
-    let socket = socket_path(bucket)?;
-    if socket.exists() {
-        if control_running(bucket)? {
-            return Err(Error::new(
-                ErrorCode::MountBusy,
-                "rclone is already serving this mount",
-            ));
-        }
-        std::fs::remove_file(&socket)?;
-    }
-    // A one-bucket combine remote gives NFS a unique export name for this binding and generation.
-    // rclone keys its on-disk write cache by remote name. Isolate concurrent volumes.
+    // A distinct remote per generation also isolates the rclone write cache.
     let remote = bucket.replace('-', "_");
     let config = format!("RCLONE_CONFIG_{}", remote.to_ascii_uppercase());
     let mut cmd = Command::new("rclone");
-    cmd.env(format!("{config}_TYPE"), "combine")
-        .env(
-            format!("{config}_UPSTREAMS"),
-            format!("{bucket}=:s3:{bucket}"),
-        )
-        .arg("nfsmount")
-        .arg(format!("{remote}:"))
-        .arg(&binding.path)
-        .args([
-            "--config",
-            "/dev/null",
-            "--addr",
-            "127.0.0.1:0",
-            "-o",
-            "locallocks",
-            "--s3-provider",
-            "Other",
-            "--s3-region",
-            "us-east-1",
-            "--s3-endpoint",
-            endpoint,
-            "--s3-env-auth",
-            "--s3-force-path-style",
-            "--s3-no-check-bucket",
-            "--s3-directory-markers",
-            "--dir-cache-time",
-            "1s",
-            "--attr-timeout",
-            "0s",
-            "--vfs-cache-mode",
-            "writes",
-            "--vfs-write-back",
-            "0s",
-            "--rc",
-            "--rc-no-auth",
-            "--rc-addr",
-        ])
-        .arg(format!("unix://{}", socket.display()))
-        .arg("--nfs-mount-path")
-        .arg(format!("/{bucket}"));
+    #[cfg(target_os = "macos")]
+    {
+        cmd.env(format!("{config}_TYPE"), "combine")
+            .env(
+                format!("{config}_UPSTREAMS"),
+                format!("{bucket}=:s3:{bucket}"),
+            )
+            .args([
+                "nfsmount",
+                "--addr",
+                "127.0.0.1:0",
+                "-o",
+                "locallocks",
+                "--nfs-mount-path",
+            ])
+            .arg(format!("/{bucket}"));
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        cmd.env(format!("{config}_TYPE"), "s3")
+            .args(["mount", "--devname", bucket]);
+    }
+    #[cfg(windows)]
+    cmd.arg("--volname").arg(source_name(bucket));
+    let remote_path = if cfg!(target_os = "macos") {
+        format!("{remote}:")
+    } else {
+        format!("{remote}:{bucket}")
+    };
+    cmd.arg(remote_path).arg(&binding.path).args([
+        "--config",
+        if cfg!(windows) { "NUL" } else { "/dev/null" },
+        "--s3-provider",
+        "Other",
+        "--s3-region",
+        "us-east-1",
+        "--s3-endpoint",
+        endpoint,
+        "--s3-env-auth",
+        "--s3-force-path-style",
+        "--s3-no-check-bucket",
+        "--s3-directory-markers",
+        "--dir-cache-time",
+        "1s",
+        "--attr-timeout",
+        "0s",
+        "--vfs-cache-mode",
+        "writes",
+        "--vfs-write-back",
+        "0s",
+        "--rc",
+    ]);
+    control::configure(&mut cmd, bucket)?;
     if binding.access == AccessMode::ReadOnly {
-        cmd.args(["--read-only", "-o", "ro"]);
+        cmd.arg("--read-only");
+        #[cfg(target_os = "macos")]
+        cmd.args(["-o", "ro"]);
     }
     Ok(cmd)
 }
 
+fn client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(5))
+}
+fn rc_error(e: reqwest::Error) -> Error {
+    Error::new(
+        ErrorCode::Unavailable,
+        format!("rclone control request failed: {e}"),
+    )
+}
+struct Control {
+    client: reqwest::Client,
+    url: String,
+    #[cfg(windows)]
+    password: uuid::Uuid,
+}
+impl Control {
+    fn request(&self, method: &str) -> reqwest::RequestBuilder {
+        let request = self.client.post(format!("{}/{method}", self.url));
+        #[cfg(windows)]
+        let request = request.basic_auth("agentdrive", Some(self.password));
+        request
+    }
+    async fn post(&self, method: &str) -> Result<reqwest::Response> {
+        self.request(method)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(rc_error)
+    }
+}
 pub(super) async fn wait_for_uploads(bucket: &str) -> Result<()> {
-    let client = control_client(bucket)?;
+    let control = control::connect(bucket)?;
     tokio::time::timeout(Duration::from_secs(30), async {
         loop {
-            let response = client
-                .post("http://localhost/vfs/stats")
-                .send()
-                .await
-                .and_then(reqwest::Response::error_for_status)
-                .map_err(|e| {
-                    Error::new(
-                        ErrorCode::Unavailable,
-                        format!("read rclone upload status: {e}"),
-                    )
-                })?;
+            let response = control.post("vfs/stats").await?;
             let stats: serde_json::Value = response
                 .json()
                 .await
@@ -144,9 +144,10 @@ pub(super) async fn wait_for_uploads(bucket: &str) -> Result<()> {
     .map_err(|_| Error::new(ErrorCode::Busy, "rclone is still uploading branch files"))?
 }
 
-// Finder and diskutil can unmount NFS while rclone continues serving its private socket.
 pub(super) async fn stop_detached(binding: &MountBinding, bucket: &str) -> Result<()> {
-    if !control_running(bucket)? {
+    if !control::running(bucket).await? {
+        #[cfg(windows)]
+        control::forget(bucket)?;
         return Ok(());
     }
     if mount_source(&binding.path)?.is_some() {
@@ -161,122 +162,78 @@ pub(super) async fn stop_detached(binding: &MountBinding, bucket: &str) -> Resul
     stop_server(&binding.path, bucket).await
 }
 
-pub(super) async fn detach(path: &Path, bucket: &str) -> Result<()> {
-    if control_running(bucket)? {
-        return stop_server(path, bucket).await;
+async fn stop_server(path: &Path, bucket: &str) -> Result<()> {
+    let control = control::connect(bucket)?;
+    #[cfg(unix)]
+    let pid = {
+        let info: serde_json::Value = control
+            .post("core/pid")
+            .await?
+            .json()
+            .await
+            .map_err(rc_error)?;
+        info["pid"]
+            .as_i64()
+            .and_then(|v| i32::try_from(v).ok())
+            .and_then(rustix::process::Pid::from_raw)
+            .ok_or_else(|| Error::integrity("invalid rclone PID"))?
+    };
+    control.post("core/quit").await?;
+    #[cfg(target_os = "linux")]
+    if mount_source(path)?.as_deref() == Some(bucket) {
+        // Detach from the namespace even when another process retains its working directory.
+        if let Err(error) = run_unmount("fusermount3", "-uz", path).await
+            && mount_source(path)?.as_deref() == Some(bucket)
+        {
+            return Err(error);
+        }
     }
-    // A terminated helper can leave a disconnected NFS mount in the kernel.
-    let result = Command::new("/sbin/umount")
-        .arg("-f")
-        .arg(path)
-        .output()
-        .await?;
-    if !result.status.success() {
-        return Err(Error::new(
-            ErrorCode::Io,
-            format!(
-                "unmount NFS volume: {}",
-                String::from_utf8_lossy(&result.stderr).trim()
-            ),
-        ));
-    }
+    wait_for_exit(path, bucket).await?;
+    #[cfg(unix)]
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while rustix::process::test_kill_process(pid) != Err(rustix::io::Errno::SRCH) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .map_err(|_| Error::new(ErrorCode::MountBusy, "rclone process did not exit"))?;
+    #[cfg(windows)]
+    control::forget(bucket)?;
     Ok(())
 }
 
-async fn stop_server(path: &Path, bucket: &str) -> Result<()> {
-    // rclone owns the NFS listener and performs the unmount during shutdown.
-    let client = control_client(bucket)?;
-    let info: serde_json::Value = client
-        .post("http://localhost/core/pid")
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(|e| Error::new(ErrorCode::Io, format!("read rclone PID: {e}")))?
-        .json()
-        .await
-        .map_err(|e| Error::new(ErrorCode::Io, e.to_string()))?;
-    let pid = info["pid"]
-        .as_i64()
-        .and_then(|n| i32::try_from(n).ok())
-        .and_then(rustix::process::Pid::from_raw)
-        .ok_or_else(|| Error::integrity("invalid rclone PID"))?;
-    client
-        .post("http://localhost/core/quit")
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(|e| Error::new(ErrorCode::Io, format!("stop rclone: {e}")))?;
+async fn wait_for_exit(path: &Path, bucket: &str) -> Result<()> {
     tokio::time::timeout(Duration::from_secs(20), async {
-        // rclone closes its listeners before finishing its unmount hooks.
-        while rustix::process::test_kill_process(pid) != Err(rustix::io::Errno::SRCH)
-            || mount_source(path)?.as_deref() == Some(bucket)
+        while mount_source(path)?.as_ref() == Some(&source_name(bucket))
+            || control::running(bucket).await?
         {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         Ok(())
     })
     .await
-    .map_err(|_| {
-        Error::new(
-            ErrorCode::MountBusy,
-            "rclone did not release the NFS volume",
-        )
-    })?
+    .map_err(|_| Error::new(ErrorCode::MountBusy, "rclone did not release the volume"))?
 }
 
-pub(super) fn disconnected(_path: &Path, bucket: &str) -> Result<bool> {
-    Ok(!control_running(bucket)?)
+pub(super) async fn disconnected(_path: &Path, bucket: &str) -> Result<bool> {
+    #[cfg(target_os = "linux")]
+    if std::fs::symlink_metadata(_path).is_err_and(|e| e.raw_os_error() == Some(libc::ENOTCONN)) {
+        return Ok(true);
+    }
+    Ok(!control::running(bucket).await?)
 }
 
-#[allow(unsafe_code)]
-pub(super) fn mount_source(path: &Path) -> Result<Option<String>> {
-    use std::ffi::{CStr, OsStr};
-    use std::os::unix::ffi::OsStrExt;
-    // SAFETY: A null buffer asks for the mount count without writing records.
-    let count = unsafe { libc::getfsstat(std::ptr::null_mut(), 0, libc::MNT_NOWAIT) };
-    if count < 0 {
-        return Err(std::io::Error::last_os_error().into());
+#[cfg(unix)]
+async fn run_unmount(program: &str, flag: &str, path: &Path) -> Result<()> {
+    let output = Command::new(program).arg(flag).arg(path).output().await?;
+    if !output.status.success() {
+        return Err(Error::new(
+            ErrorCode::Io,
+            format!(
+                "{program}: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+        ));
     }
-    let mut capacity = count as usize + 8;
-    loop {
-        let mut mounts: Vec<libc::statfs> = Vec::with_capacity(capacity);
-        let bytes = i32::try_from(capacity * size_of::<libc::statfs>())
-            .map_err(|_| Error::integrity("mount table is too large"))?;
-        // SAFETY: The allocation has space for bytes bytes; getfsstat initializes each record it returns.
-        let filled = unsafe { libc::getfsstat(mounts.as_mut_ptr(), bytes, libc::MNT_NOWAIT) };
-        if filled < 0 {
-            return Err(std::io::Error::last_os_error().into());
-        }
-        if filled as usize >= capacity {
-            capacity *= 2;
-            continue;
-        }
-        // SAFETY: Only the first filled records were written by getfsstat.
-        unsafe {
-            mounts.set_len(filled as usize);
-        }
-        for record in mounts {
-            // SAFETY: Darwin's statfs stores both mount names as nul-terminated strings.
-            let target = unsafe { CStr::from_ptr(record.f_mntonname.as_ptr()) };
-            if path.as_os_str() == OsStr::from_bytes(target.to_bytes()) {
-                // SAFETY: As above for the mounted-from name.
-                let source = unsafe { CStr::from_ptr(record.f_mntfromname.as_ptr()) };
-                // SAFETY: f_fstypename is the nul-terminated filesystem type in this record.
-                let kind = unsafe { CStr::from_ptr(record.f_fstypename.as_ptr()) };
-                let alias = source
-                    .to_str()
-                    .ok()
-                    .and_then(|s| s.strip_prefix("localhost:/"));
-                return Ok(Some(
-                    if kind.to_bytes() == b"nfs" {
-                        alias.unwrap_or("")
-                    } else {
-                        ""
-                    }
-                    .into(),
-                ));
-            }
-        }
-        return Ok(None);
-    }
+    Ok(())
 }

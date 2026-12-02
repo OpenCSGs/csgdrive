@@ -34,7 +34,7 @@ tar -xzf agentdrive-*.tar.gz
 ./agentdrive-*/install.sh
 ```
 
-安装脚本默认将 CLI、守护进程、Sandbox worker 和挂载工具（macOS 使用 rclone，Linux 使用 GeeseFS）安装到 `~/.local/bin`，也可传入目标目录。在 Linux 上，脚本按包管理器显示 FUSE 3 安装命令，并检查 `/dev/fuse` 的访问权限。管理员按需执行提示中的命令。
+安装脚本默认将 CLI、守护进程、Sandbox worker 和 rclone 挂载工具安装到 `~/.local/bin`，也可传入目标目录。在 Linux 上，脚本按包管理器显示 FUSE 3 安装命令，并检查 `/dev/fuse` 的访问权限。管理员按需执行提示中的命令。
 
 安装后可以执行 `agentdrived init` 和 `agentdrived serve`。需要桌面 Sandbox 时，请保留解压目录里的 `sandbox/templates/`，按包内 `docs/sandbox.md` 构建 Ubuntu 系统盘并配置内核和已安装的 worker 路径。
 
@@ -49,11 +49,11 @@ make -j "$(getconf _NPROCESSORS_ONLN)" verify
 
 | 平台 | 原生文件系统要求 | 构建方式 |
 | --- | --- | --- |
-| Linux | GeeseFS、FUSE 3 工具、`/dev/fuse` 和挂载权限 | 使用默认 features |
+| Linux | rclone、FUSE 3 工具、`/dev/fuse` 和挂载权限 | 使用默认 features |
 | macOS | rclone 和系统 NFS 客户端 | `make -j "$(sysctl -n hw.ncpu)" build` |
-| Windows | MSVC，以及包含 Developer 功能的 [WinFsp 2.1](https://github.com/winfsp/winfsp/releases/tag/v2.1) | PowerShell：`make -j $env:NUMBER_OF_PROCESSORS build` |
+| Windows | rclone 和 [WinFsp 2.1](https://github.com/winfsp/winfsp/releases/tag/v2.1) | MSVC，PowerShell：`make -j $env:NUMBER_OF_PROCESSORS build` |
 
-Linux 和 macOS 使用 `make install-mount-client` 安装挂载工具，并将 `$HOME/.local/bin` 加入服务进程的 `PATH`。使用 `BINDIR` 可以指定安装目录。macOS 使用 Go 1.26.11 编译官方 rclone v1.76.0 源码，目标系统为 macOS 12 及以上版本。App 和命令行安装包都包含编译好的 rclone。Linux 安装程序会校验 GeeseFS 的 SHA-256，挂载前还需安装 FUSE 3。Windows 从注册的安装路径加载 WinFsp，状态目录使用本地 NTFS 卷。
+使用 `make install-mount-client` 将固定版本的 rclone 安装到 `~/.local/bin`。PowerShell 中使用 `make install-mount-client PYTHON=python`。选择其他目录时设置 `BINDIR`。将安装目录加入守护进程的 `PATH`。macOS 和 Linux 安装包已包含 rclone。Windows 用户需要安装 WinFsp 运行组件，并使用本地 NTFS 状态目录。
 
 ## 运行
 
