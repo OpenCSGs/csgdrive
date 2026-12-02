@@ -15,7 +15,9 @@ async function run() {
         config.listen = host + ':0';
         await writeFile(file, JSON.stringify(config));
       }
-      const desktop = await _electron.launch({ executablePath: process.argv[2], args: ['--user-data-dir=' + profile] });
+      const desktop = await _electron.launch({
+        executablePath: process.argv[2], chromiumSandbox: true, args: ['--user-data-dir=' + profile],
+      });
       let closed = false;
       desktop.on('close', () => { closed = true; });
       try {
