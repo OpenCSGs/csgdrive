@@ -44,6 +44,8 @@ Build with `make -j8 package-windows`. Windows builds use MSVC C++ tools, Rust, 
 
 Share `target/dist/AgentDrive-<version>-windows-x64-setup.exe` with testers. Run it on Windows x64 and open AgentDrive from the Start menu. The installer includes rclone and the official WinFsp MSI. When WinFsp is missing, choose **Yes** to install it and approve the Windows administrator prompt. To install it later, open **AgentDrive → Install WinFsp** in the Start menu. The desktop app and its driver can be installed offline.
 
+Each driver attempt writes a result log to `%LOCALAPPDATA%\AgentDrive\logs\winfsp`. When Windows Installer starts it also writes a verbose `.msi.log` with the same filename prefix. The setup dialog shows the result code and log path. To report a failure, send both files for that attempt.
+
 ## Build
 
 Use Rust stable (minimum declared version 1.90), a C compiler for bundled SQLite, and GNU Make. Build jobs use Make's jobserver.

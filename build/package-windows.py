@@ -24,6 +24,7 @@ def nsis():
 
 def package(release, output):
     compiler = nsis()
+    option = "/" if os.name == "nt" else "-"
     pnpm = shutil.which("pnpm")
     if not pnpm:
         raise SystemExit("Install pnpm 11.1.3 to build the desktop app.")
@@ -31,6 +32,12 @@ def package(release, output):
     metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--locked", "--no-deps", "--format-version=1"], env=cargo_env))
     version = next(p["version"] for p in metadata["packages"] if p["name"] == "agentdrived")
+    def compile_setup(script, destination, *defines):
+        icon = Path("desktop/resources/agentdrive.ico").resolve()
+        subprocess.run([compiler, option + "V2", option + "INPUTCHARSET", "UTF8",
+                        f"{option}DVERSION={version}", f"{option}DICON_FILE={icon}",
+                        f"{option}DOUTPUT_FILE={destination}", *defines, f"build/{script}"], check=True)
+
     dependency = json.loads(Path("build/winfsp.json").read_text())
     msi = download(dependency["url"], dependency["sha256"])
     output.mkdir(parents=True, exist_ok=True)
@@ -44,6 +51,7 @@ def package(release, output):
         subprocess.run([sys.executable, "build/install-rclone.py", binaries, "--windows-x64"], check=True)
         (backend / "drivers").mkdir()
         shutil.copy2(msi, backend / "drivers/winfsp.msi")
+        compile_setup("winfsp-installer.nsi", backend / "drivers/Install WinFsp.exe")
         (backend / "licenses").mkdir()
         shutil.copy("LICENSE", backend / "licenses/AgentDrive-LICENSE")
         shutil.copy("build/rclone-LICENSE", backend / "licenses")
@@ -55,11 +63,7 @@ def package(release, output):
         app = Path("desktop/out/AgentDrive-win32-x64").resolve()
         name = f"AgentDrive-{version}-windows-x64-setup.exe"
         installer = staging / name
-        option = "/" if os.name == "nt" else "-"
-        defines = {"APP_SOURCE": app, "OUTPUT_FILE": installer, "VERSION": version,
-                   "ICON_FILE": Path("desktop/resources/agentdrive.ico").resolve()}
-        subprocess.run([compiler, option + "V2", *[f"{option}D{k}={v}" for k, v in defines.items()],
-                        "build/windows-installer.nsi"], check=True)
+        compile_setup("windows-installer.nsi", installer, f"{option}DAPP_SOURCE={app}")
         checksum = staging / (name + ".sha256")
         checksum.write_text(f"{sha256(installer)}  {name}\n", encoding="ascii")
         installer.replace(output / name)

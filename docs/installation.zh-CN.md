@@ -44,6 +44,8 @@ tar -xzf agentdrive-*.tar.gz
 
 将 `target/dist/AgentDrive-<版本>-windows-x64-setup.exe` 发给测试人员。在 Windows x64 上双击安装，从开始菜单打开 AgentDrive。安装包内含 rclone 和官方 WinFsp 驱动。缺少 WinFsp 时，选择「是」并确认 Windows 管理员授权即可安装。稍后安装时，在开始菜单中选择 **AgentDrive → Install WinFsp**。应用和驱动均可离线安装。
 
+每次安装驱动都会在 `%LOCALAPPDATA%\AgentDrive\logs\winfsp` 保存结果日志。Windows Installer 启动后还会生成文件名前缀相同的 `.msi.log` 详细日志。弹窗会显示结果码和日志路径。反馈问题时，请提供本次尝试对应的日志。
+
 ## 构建
 
 需要 Rust stable（声明的最低版本为 1.90）、用于编译内置 SQLite 的 C 编译器，以及 GNU Make。构建任务通过 Make 的 jobserver 管理并行度。
