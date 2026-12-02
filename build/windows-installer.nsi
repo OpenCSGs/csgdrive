@@ -43,7 +43,7 @@ FunctionEnd
 Section
   SetShellVarContext current
   SetOutPath "$INSTDIR\app"
-  File /r "${APP_SOURCE}/*"
+  File /r "${APP_FILES}"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\AgentDrive"
   CreateShortcut "$SMPROGRAMS\AgentDrive\AgentDrive.lnk" "$INSTDIR\app\AgentDrive.exe"
