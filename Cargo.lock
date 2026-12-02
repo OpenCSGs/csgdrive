@@ -149,6 +149,7 @@ dependencies = [
  "async-trait",
  "cap-fs-ext",
  "cap-std",
+ "dunce",
  "libc",
  "reqwest",
  "rustix",

@@ -38,6 +38,12 @@ The installer copies the CLI, daemon, Sandbox worker and rclone mount client int
 
 Use the installed `agentdrived` for `init` and `serve`. For a desktop Sandbox, keep the extracted `sandbox/templates/` and follow the bundled `docs/sandbox.md` to build the Ubuntu disk and configure the kernel and installed worker path.
 
+### Windows desktop installer
+
+Build with `make -j8 package-windows`. Windows builds use MSVC C++ tools, Rust, GNU Make, Python 3, Node.js 24, pnpm 11.1.3 and NSIS 3. On macOS or Linux, install MinGW-w64, NSIS and the Rust target with `rustup target add x86_64-pc-windows-gnu`. On a Mac, Homebrew provides the build tools with `brew install mingw-w64 makensis`. To build all three host packages on a Mac, run `make -j8 package PACKAGE_PLATFORMS="macos linux windows"`.
+
+Share `target/dist/AgentDrive-<version>-windows-x64-setup.exe` with testers. Run it on Windows x64 and open AgentDrive from the Start menu. The installer includes rclone and the official WinFsp MSI. When WinFsp is missing, choose **Yes** to install it and approve the Windows administrator prompt. To install it later, open **AgentDrive → Install WinFsp** in the Start menu. The desktop app and its driver can be installed offline.
+
 ## Build
 
 Use Rust stable (minimum declared version 1.90), a C compiler for bundled SQLite, and GNU Make. Build jobs use Make's jobserver.

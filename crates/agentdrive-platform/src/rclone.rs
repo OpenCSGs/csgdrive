@@ -49,7 +49,12 @@ pub(super) fn command(binding: &MountBinding, bucket: &str, endpoint: &str) -> R
     } else {
         format!("{remote}:{bucket}")
     };
-    cmd.arg(remote_path).arg(&binding.path).args([
+    // WinFsp interprets verbatim drive paths as mount-manager requests.
+    #[cfg(windows)]
+    let mount_path = dunce::simplified(&binding.path);
+    #[cfg(not(windows))]
+    let mount_path = &binding.path;
+    cmd.arg(remote_path).arg(mount_path).args([
         "--config",
         if cfg!(windows) { "NUL" } else { "/dev/null" },
         "--s3-provider",

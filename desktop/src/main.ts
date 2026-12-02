@@ -24,6 +24,18 @@ let quitting = false;
 let currentPage = startupURL;
 
 async function dependencies(): Promise<string> {
+  if (process.platform === "win32") {
+    // WinFsp publishes its installation directory in the 32-bit registry view.
+    try {
+      const { stdout } = await promisify(execFile)("reg.exe",
+        ["query", "HKLM\\SOFTWARE\\WinFsp", "/v", "InstallDir", "/reg:32"], { windowsHide: true });
+      const directory = stdout.match(/InstallDir\s+REG_SZ\s+(.+)/i)?.[1].trim();
+      if (directory && existsSync(path.join(directory, "bin", "winfsp-x64.dll"))) return "";
+    } catch { /* The registry key is absent on a fresh installation. */ }
+    return app.getLocale().startsWith("zh")
+      ? "分支挂载需要 WinFsp。请在开始菜单的 AgentDrive 文件夹中选择 Install WinFsp，并按 Windows 提示完成安装。"
+      : "Branch mounts require WinFsp. Open Install WinFsp in the AgentDrive Start menu folder and follow the Windows installer.";
+  }
   const { stdout } = await promisify(execFile)("/bin/sh", [path.join(root, "install.sh"), "--check"], {
     env: { ...process.env, LC_ALL: app.getLocale().startsWith("zh") ? "zh_CN.UTF-8" : "C" },
   });
@@ -129,7 +141,16 @@ if (!app.requestSingleInstanceLock()) {
       ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
       { role: "fileMenu" }, { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" },
       { label: "帮助", submenu: [
-        { label: "检查挂载依赖", click: async () => { const detail = await dependencies(); await dialog.showMessageBox({ message: "挂载依赖", detail: detail || "依赖检查通过。" }); } },
+        { label: "检查挂载依赖", click: async () => {
+          const detail = await dependencies();
+          const canInstall = Boolean(detail) && process.platform === "win32";
+          const { response } = await dialog.showMessageBox({ message: "挂载依赖", detail: detail || "依赖检查通过。",
+            buttons: canInstall ? ["安装 WinFsp", "关闭"] : ["关闭"], cancelId: canInstall ? 1 : 0 });
+          if (canInstall && response === 0) {
+            const error = await shell.openPath(path.join(root, "drivers", "winfsp.msi"));
+            if (error) dialog.showErrorBox("无法打开 WinFsp 安装程序", error);
+          }
+        } },
         { label: "复制 MCP 地址", click: () => { if (dashboard) clipboard.writeText(dashboard + "/mcp"); } },
       ] },
     ]));

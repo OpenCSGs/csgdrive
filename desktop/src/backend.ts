@@ -10,11 +10,15 @@ import { bundledSandbox } from "./bundled-sandbox";
 export async function initializeBackend(root: string, directory: string, preparing?: () => Promise<void>) {
   const config = process.env.AGENTDRIVE_DESKTOP_CONFIG || path.join(directory, "agentdrive.json");
   const bin = path.join(root, "bin");
-  const executable = path.join(bin, "agentdrived");
+  const windows = process.platform === "win32";
+  const executable = path.join(bin, windows ? "agentdrived.exe" : "agentdrived");
   if (!process.env.AGENTDRIVE_DESKTOP_CONFIG && !existsSync(config)) {
-    await promisify(execFile)(executable, ["init", "--directory", directory, "--listen", "127.0.0.1:0"]);
+    await promisify(execFile)(executable, ["init", "--directory", directory, "--listen", "127.0.0.1:0"], { windowsHide: true });
   }
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: [bin, process.env.PATH].filter(Boolean).join(path.delimiter) };
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  // Windows passes only one spelling of Path to a child process.
+  const pathKey = windows ? Object.keys(env).find(key => key.toUpperCase() === "PATH") || "Path" : "PATH";
+  env[pathKey] = [bin, env[pathKey]].filter(Boolean).join(path.delimiter);
   const sandbox = path.join(directory, "sandbox.json");
   if (!env.AGENTDRIVE_SANDBOX_CONFIG) {
     const selected = existsSync(sandbox) ? sandbox : await bundledSandbox(root, directory, config, preparing);
@@ -28,7 +32,7 @@ export function startBackend(settings: Awaited<ReturnType<typeof initializeBacke
   const child = (() => {
     try {
       return spawn(settings.executable, ["serve", "--desktop", "--config", settings.config],
-        { env: settings.env, stdio: ["pipe", "pipe", fd] });
+        { windowsHide: true, env: settings.env, stdio: ["pipe", "pipe", fd] });
     } finally { closeSync(fd); }
   })();
   // Node types cannot infer the two pipes when stderr is a numeric log descriptor.

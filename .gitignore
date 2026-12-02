@@ -1,4 +1,5 @@
 /target/
+/build/__pycache__/
 /desktop/node_modules/
 /desktop/dist/
 /desktop/out/

@@ -1,5 +1,6 @@
 CARGO ?= cargo
-PYTHON ?= python3
+PYTHON ?= $(if $(filter Windows_NT,$(OS)),python,python3)
+HOST_OS := $(if $(filter Windows_NT,$(OS)),Windows,$(shell uname -s))
 TARGETS ?= --all-targets
 FEATURES ?=
 CARGO_FLAGS = --locked --workspace $(if $(FEATURES),--features $(FEATURES),)
@@ -24,7 +25,7 @@ verify: fmt-check clippy test architecture
 drive-s3-verify:
 	+$(CARGO) build --locked -p agentdrived
 	$(PYTHON) tests/drive_s3_smoke.py $(NATIVE_MOUNT_TEST) "$(or $(CARGO_TARGET_DIR),target)/debug/agentdrived$(if $(filter Windows_NT,$(OS)),.exe)"
-ifeq ($(shell uname -s),Darwin)
+ifeq ($(HOST_OS),Darwin)
 sandbox-verify: sandbox-worker sandbox-network-test
 else
 sandbox-verify:
@@ -40,13 +41,16 @@ clean:
 install-mount-client:
 	$(PYTHON) build/install-rclone.py $(if $(BINDIR),"$(BINDIR)")
 
-HOST_OS := $(shell uname -s)
-PACKAGE_PLATFORMS ?= $(if $(filter Darwin,$(HOST_OS)),macos linux,linux)
+PACKAGE_PLATFORMS ?= $(if $(filter Windows_NT,$(OS)),windows,$(if $(filter Darwin,$(HOST_OS)),macos linux,linux))
 PACKAGE_DIR ?= $(CURDIR)/target/dist
 LINUX_BUILD_IMAGE ?= rust:1-bookworm
 
 .PHONY: package package-macos package-linux package-linux-docker package-native package-binaries
-package: $(addprefix package-,$(PACKAGE_PLATFORMS))
+# Run the Windows packaging step after the other desktop build has released desktop/dist.
+package: $(addprefix package-,$(filter-out windows,$(PACKAGE_PLATFORMS)))
+ifneq ($(filter windows,$(PACKAGE_PLATFORMS)),)
+	+$(MAKE) package-windows
+endif
 
 .PHONY: package-macos-csgclaw
 package-macos-csgclaw: export CSGCLAW_TEMPLATE_DIR ?= $(CURDIR)/target/ubuntu-csgclaw
@@ -58,7 +62,7 @@ else
 package-macos:
 	@echo "Building the macOS worker requires Apple's SDK. Run 'make package' on a Mac to build both packages." >&2; exit 1
 endif
-ifeq ($(HOST_OS)-$(shell uname -m),Linux-x86_64)
+ifeq ($(HOST_OS)-$(if $(filter Linux,$(HOST_OS)),$(shell uname -m)),Linux-x86_64)
 package-linux: package-native
 else ifneq ($(filter Darwin Linux,$(HOST_OS)),)
 package-linux: package-linux-docker
@@ -66,6 +70,13 @@ else
 package-linux:
 	@echo "Build these packages on macOS or Linux." >&2; exit 1
 endif
+
+# MinGW-w64 cross-compiles the Windows app on macOS and Linux; Windows uses MSVC.
+WINDOWS_TARGET := $(if $(filter Windows_NT,$(OS)),x86_64-pc-windows-msvc,x86_64-pc-windows-gnu)
+.PHONY: package-windows
+package-windows:
+	+$(CARGO) build --release --locked --target $(WINDOWS_TARGET) -p agentdrive -p agentdrived
+	$(PYTHON) build/package-windows.py "$(or $(CARGO_TARGET_DIR),target)/$(WINDOWS_TARGET)/release" "$(PACKAGE_DIR)"
 
 package-linux-docker:
 	@docker info >/dev/null 2>&1 || { echo "Start Docker with linux/amd64 support to build the Linux package. On a Mac, use PACKAGE_PLATFORMS=macos to build only the macOS package." >&2; exit 1; }
@@ -78,7 +89,7 @@ package-native: package-binaries sandbox-worker
 		"$(or $(CARGO_TARGET_DIR),$(if $(filter Darwin,$(HOST_OS)),target,sandbox/worker/target))/release/agentdrive-sandbox-worker" "$(PACKAGE_DIR)" --desktop
 
 .PHONY: sandbox-worker sandbox-template-tests
-ifeq ($(shell uname -s),Darwin)
+ifeq ($(HOST_OS),Darwin)
 APPLE_WORKER := $(or $(CARGO_TARGET_DIR),target)/release/agentdrive-sandbox-worker
 sandbox-worker: $(APPLE_WORKER)
 SLIRP_PACKAGES = slirp glib-2.0

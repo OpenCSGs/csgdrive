@@ -1,14 +1,14 @@
 """Install the pinned upstream rclone client for this host."""
-import hashlib
+import argparse
 import os
 import platform
 import shutil
 import subprocess
-import sys
 import tempfile
-import urllib.request
 import zipfile
 from pathlib import Path
+
+from download_dependency import download
 
 VERSION = "v1.76.0"
 SHA256 = {
@@ -19,9 +19,9 @@ SHA256 = {
 }
 
 
-def install(destination):
-    system = platform.system().lower()
-    arch = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}[platform.machine().lower()]
+def install(destination, system=None, arch=None):
+    system = system or platform.system().lower()
+    arch = arch or {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}[platform.machine().lower()]
     binary = "rclone.exe" if system == "windows" else "rclone"
     destination.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination) as staging:
@@ -35,16 +35,7 @@ def install(destination):
         else:
             expected = SHA256[(system, arch)]
             name = f"rclone-{VERSION}-{system}-{arch}"
-            archive = root / "download.zip"
-            digest = hashlib.sha256()
-            url = f"https://downloads.rclone.org/{VERSION}/{name}.zip"
-            request = urllib.request.Request(url, headers={"User-Agent": "AgentDrive/rclone-installer"})
-            with urllib.request.urlopen(request, timeout=120) as response, archive.open("wb") as output:
-                for chunk in iter(lambda: response.read(1024 * 1024), b""):
-                    digest.update(chunk)
-                    output.write(chunk)
-            if digest.hexdigest() != expected:
-                raise ValueError(f"Incorrect SHA-256 for {name}")
+            archive = download(f"https://downloads.rclone.org/{VERSION}/{name}.zip", expected)
             with zipfile.ZipFile(archive) as package, package.open(f"{name}/{binary}") as source, (root / binary).open("wb") as output:
                 shutil.copyfileobj(source, output)
             (root / binary).chmod(0o755)
@@ -52,4 +43,11 @@ def install(destination):
 
 
 if __name__ == "__main__":
-    install(Path(sys.argv[1]) if len(sys.argv) > 1 else Path.home() / ".local" / "bin")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination", type=Path, nargs="?", default=Path.home() / ".local" / "bin")
+    parser.add_argument("--windows-x64", action="store_true", help="install the Windows x64 executable")
+    args = parser.parse_args()
+    if args.windows_x64:
+        install(args.destination, "windows", "amd64")
+    else:
+        install(args.destination)
