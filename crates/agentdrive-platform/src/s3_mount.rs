@@ -107,6 +107,7 @@ impl Driver {
             .env("AWS_SECRET_ACCESS_KEY", &gateway.secret_key)
             .env_remove("AWS_SESSION_TOKEN")
             .stdin(Stdio::null())
+            .stdout(Stdio::null())
             .process_group(0)
             .spawn()
             .map_err(|e| Error::new(ErrorCode::Io, format!("start {CLIENT}: {e}")))?;

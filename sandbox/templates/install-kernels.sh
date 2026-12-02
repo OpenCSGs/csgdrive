@@ -17,7 +17,9 @@ if mode == "vz":
 elif mode == "kvm":
     if source.name == "vmlinux-pvm" or len(extra) > 1:
         sys.exit("Expected a KVM kernel and an optional PVM kernel")
-    pvm = Path(extra[0]).resolve(strict=True) if extra else Path(kernel).with_name("vmlinux-pvm")
+    pvm = Path(extra[0]) if extra else Path(kernel).with_name("vmlinux-pvm")
+    if extra and not pvm.is_file():
+        sys.exit(f"Expected a PVM kernel file: {pvm}")
     shutil.copyfile(source, directory / "vmlinux")
     kernels = {"kvm": ("vmlinux-bm", source)}
     if pvm.is_file():

@@ -71,6 +71,7 @@ pub trait MountDriver: Send + Sync {
             "updating a native mount binding is not supported",
         ))
     }
+    /// Release the binding and its helpers, including after the OS has ejected the volume.
     async fn unmount(&self, binding: &MountBinding) -> Result<()>;
     /// 仅解除能够确认属于此绑定、且连接已经中断的本机挂载。
     /// 返回 false 时保留原挂载，由调用方报告无法恢复。

@@ -37,8 +37,14 @@ class InstallKernelsTest(unittest.TestCase):
             command = ['bash', str(SCRIPT), str(kernel), str(output)]
             subprocess.run(command, check=True)
             self.assertEqual(set(json.loads((output / 'kernels.json').read_text())), {'kvm'})
-            result = subprocess.run(command + [str(root / 'missing')], capture_output=True)
-            self.assertNotEqual(result.returncode, 0)
+            for invalid in [root / 'missing', root]:
+                with self.subTest(pvm=invalid):
+                    empty = root / ('out-' + invalid.name)
+                    empty.mkdir()
+                    result = subprocess.run(['bash', str(SCRIPT), str(kernel), str(empty), str(invalid)],
+                                            capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(list(empty.iterdir()), [])
 
     def test_apple_worker_uses_only_the_supplied_native_kernel(self):
         with tempfile.TemporaryDirectory() as directory:

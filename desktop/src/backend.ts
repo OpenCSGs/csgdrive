@@ -31,9 +31,9 @@ export function startBackend(settings: Awaited<ReturnType<typeof initializeBacke
   const output = child.stdout!;
   const closed = new Promise<string>((resolve) => {
     child.once("error", (error) => resolve(error.message));
-    child.once("close", (code, signal) => resolve(`agentdrived exited (${signal ?? code}).`));
+    child.once("exit", (code, signal) => resolve(`agentdrived exited (${signal ?? code}).`));
   });
-  input.on("error", () => { /* The close event reports daemon termination. */ });
+  input.on("error", () => { /* A daemon that already exited can close stdin during stop. */ });
   const ready = new Promise<string>((resolve, reject) => {
     const lines = createInterface({ input: output });
     const timer = setTimeout(() => reject(new Error("Timed out waiting for agentdrived.")), 120_000);
@@ -50,7 +50,12 @@ export function startBackend(settings: Awaited<ReturnType<typeof initializeBacke
         resolve(url.origin);
       } catch (error) { reject(error); }
     });
-    void closed.then((reason) => { clearTimeout(timer); lines.close(); reject(new Error(reason)); });
+    void closed.then((reason) => {
+      clearTimeout(timer);
+      lines.close();
+      output.destroy();
+      reject(new Error(reason));
+    });
   });
   return { ready, closed, stop: () => { if (!input.writableEnded) input.end(); return closed; } };
 }

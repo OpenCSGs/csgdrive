@@ -40,9 +40,9 @@ if [ "${1:-}" != --check ]; then
 fi
 
 if [ "$os" = macos ]; then
-    if [ ! -e /opt/homebrew/opt/libslirp/lib/libslirp.0.dylib ] && [ ! -e /usr/local/opt/libslirp/lib/libslirp.0.dylib ]; then
-        say "The Sandbox worker uses Homebrew libslirp. Install it with brew install libslirp if needed." \
-            "Sandbox worker 需要 Homebrew 的 libslirp。缺少时请执行 brew install libslirp。"
+    if ! "$root/bin/agentdrive-sandbox-worker" --check >/dev/null 2>&1; then
+        say "The $arch Sandbox worker could not start. Use Homebrew for $arch to install or update libslirp (brew install libslirp). Run \"$root/bin/agentdrive-sandbox-worker\" --check to see the loader error." \
+            "${arch} Sandbox worker 无法启动。请使用 ${arch} 版本的 Homebrew 安装或更新 libslirp（brew install libslirp）。运行 \"$root/bin/agentdrive-sandbox-worker\" --check 可查看加载错误。"
     fi
 else
     if ! command -v fusermount3 >/dev/null 2>&1; then

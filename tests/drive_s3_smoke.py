@@ -7,6 +7,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -23,6 +24,23 @@ def port():
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         return listener.getsockname()[1]
+
+
+def eject_macos_volume(path, binding):
+    alias = f"drive-{binding['id']}-{binding['generation']:x}"
+    control = f"/tmp/agentdrive-rclone-{os.getuid()}/{alias}.sock"
+    response = subprocess.check_output(["curl", "-fsS", "--unix-socket", control,
+                                        "-X", "POST", "http://localhost/core/pid"])
+    subprocess.run(["/sbin/umount", str(path)], check=True)
+    return json.loads(response)["pid"]
+
+
+def assert_helper_stopped(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return
+    raise AssertionError(f"mount helper {pid} is still running")
 
 
 def denied(op, *args, **kwargs):
@@ -277,7 +295,11 @@ def run(binary, *, native_mount=False):
                 while not (path / "from-peer.txt").exists() and time.monotonic() < deadline:
                     time.sleep(.1)
                 assert (path / "from-peer.txt").read_bytes() == b"second writable mount"
+                if sys.platform == "darwin":
+                    peer_pid = eject_macos_volume(peer, peer_mount)
                 command("mount_unmount", "peer-close", mount=peer_mount["id"], generation=peer_mount["generation"])
+                if sys.platform == "darwin":
+                    assert_helper_stopped(peer_pid)
                 history = path.with_name("history")
                 snapshot = command("mount_prepare", "desktop-history", workspace=workspace, branch=branches["editable"],
                                    revision=revision, access="read_only", path=str(history))["result"]["binding"]
@@ -289,7 +311,10 @@ def run(binary, *, native_mount=False):
                     assert error.errno in (errno.EROFS, errno.EACCES, errno.EPERM), error
                 else:
                     raise AssertionError("snapshot accepted a write")
-                command("mount_unmount", "desktop-history-close", mount=snapshot["id"], generation=snapshot["generation"])
+                if sys.platform == "darwin":
+                    history_pid = eject_macos_volume(history, snapshot)
+                else:
+                    command("mount_unmount", "desktop-history-close", mount=snapshot["id"], generation=snapshot["generation"])
                 command("branch_switch", "desktop-switch", workspace=workspace, branch=branches["main"])
                 assert not (path / "desktop.txt").exists()
                 (path / "restart.txt").write_bytes(b"before restarting")
@@ -310,6 +335,8 @@ def run(binary, *, native_mount=False):
                 assert sorted(executor.map(acquire, (other, "sandbox-competitor"))) == ["reader", "writer"]
         finally:
             stop(process)
+        if native_mount and sys.platform == "darwin":
+            assert_helper_stopped(history_pid)
         process = start(directory)
         try:
             if native_mount:

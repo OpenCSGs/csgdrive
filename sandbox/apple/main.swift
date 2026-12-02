@@ -105,6 +105,8 @@ private final class Worker: NSObject, VZVirtualMachineDelegate {
     func virtualMachine(_ virtualMachine: VZVirtualMachine, didStopWithError error: Error) { fail(error.localizedDescription) }
 }
 
+// Reaching this probe verifies dyld loaded the packaged worker and its dependencies.
+if CommandLine.arguments.dropFirst().elementsEqual(["--check"]) { exit(EXIT_SUCCESS) }
 guard CommandLine.arguments.count == 2 else { fail("Expected VM configuration path") }
 signal(SIGPIPE, SIG_IGN)
 umask(0o077)
