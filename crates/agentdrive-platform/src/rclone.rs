@@ -33,14 +33,24 @@ pub(super) fn command(binding: &MountBinding, bucket: &str, endpoint: &str) -> R
                 "127.0.0.1:0",
                 "-o",
                 "locallocks",
+                "-o",
+                "actimeo=1",
+                "-o",
+                "nonegnamecache",
+                "--dir-cache-time",
+                "1s",
                 "--nfs-mount-path",
             ])
             .arg(format!("/{bucket}"));
     }
     #[cfg(not(target_os = "macos"))]
     {
-        cmd.env(format!("{config}_TYPE"), "s3")
-            .args(["mount", "--devname", bucket]);
+        cmd.env(format!("{config}_TYPE"), "s3");
+        #[cfg(target_os = "linux")]
+        cmd.args(["mount2", "--attr-timeout", "250ms"]);
+        #[cfg(windows)]
+        cmd.args(["mount", "--attr-timeout", "0s"]);
+        cmd.args(["--devname", bucket, "--dir-cache-time", "250ms"]);
     }
     #[cfg(windows)]
     cmd.arg("--volname").arg(source_name(bucket));
@@ -67,9 +77,7 @@ pub(super) fn command(binding: &MountBinding, bucket: &str, endpoint: &str) -> R
         "--s3-force-path-style",
         "--s3-no-check-bucket",
         "--s3-directory-markers",
-        "--dir-cache-time",
-        "1s",
-        "--attr-timeout",
+        "--poll-interval",
         "0s",
         "--vfs-cache-mode",
         "writes",

@@ -494,10 +494,12 @@ test('OpenCSG Drive generates rclone commands for both terminal types and access
   assert.ok(preflight.includes('Get-Command rclone.exe -CommandType Application'));
   assert.ok(preflight.includes("if (!$rclone) { throw "));
   assert.match(powershell, /& \$rclonePath mount \(':s3:example\/editor''s\/'\)/);
+  assert.match(powershell, /--dir-cache-time 250ms --attr-timeout 0s/);
+  assert.match(powershell, /--vfs-cache-mode writes --vfs-write-back 0s --poll-interval 0s/);
   assert.match(powershell, /--read-only/);
   await page.locator('#mount-mode').selectOption('rw');
   assert.doesNotMatch(await command.textContent(), /--read-only/);
   await page.locator('#mount-shell').selectOption('sh');
-  assert.match(await command.textContent(), /Darwin\) set -- nfsmount/);
-  assert.match(await command.textContent(), /Linux\) set -- mount/);
+  assert.match(await command.textContent(), /Darwin\) set -- nfsmount .* -o actimeo=1 -o nonegnamecache --dir-cache-time 1s/);
+  assert.match(await command.textContent(), /Linux\) set -- mount2 --dir-cache-time 250ms --attr-timeout 250ms/);
 });
