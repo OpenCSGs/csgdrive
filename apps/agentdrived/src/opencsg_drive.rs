@@ -120,7 +120,7 @@ struct Info {
     bucket: String,
     received_shares: Vec<Share>,
     sent_shares: Vec<Share>,
-    credentials: Option<Keys>,
+    credentials: Keys,
 }
 
 async fn send_iam_request(req: RequestBuilder) -> Result<Response, Failure> {
@@ -157,10 +157,7 @@ impl Target<'_> {
     }
 
     fn store(&self, info: &Info, bucket: &str) -> Result<AmazonS3, Failure> {
-        let keys = info
-            .credentials
-            .as_ref()
-            .ok_or_else(|| failure(StatusCode::BAD_GATEWAY, "IAM 未返回 S3 凭据"))?;
+        let keys = &info.credentials;
         AmazonS3Builder::new()
             .with_endpoint(&self.s3)
             .with_region("us-east-1")
@@ -173,13 +170,10 @@ impl Target<'_> {
             .map_err(|_| failure(StatusCode::BAD_GATEWAY, "无法初始化 S3 客户端"))
     }
 
-    async fn info(&self, keys: bool) -> Result<Info, Failure> {
-        let mut request = self
+    async fn info(&self) -> Result<Info, Failure> {
+        let request = self
             .request(Method::GET, "getinfo")
             .query(&[("user_id", self.user)]);
-        if !keys {
-            request = request.query(&[("include_credentials", false)]);
-        }
         let info: Info = send_iam_request(request)
             .await?
             .json()
@@ -208,7 +202,7 @@ async fn browse(
     Json(input): Json<Browse>,
 ) -> Result<Json<Value>, Failure> {
     let target = input.connection.target(&http)?;
-    let info = target.info(true).await?;
+    let info = target.info().await?;
     let bucket = input.bucket.as_deref().unwrap_or(&info.bucket);
     let own = bucket == info.bucket;
     let allowed = info.received_shares.iter().filter(|s| {
@@ -307,7 +301,7 @@ async fn revoke(
     Json(input): Json<Revoke>,
 ) -> Result<StatusCode, Failure> {
     let target = input.connection.target(&http)?;
-    let info = target.info(false).await?;
+    let info = target.info().await?;
     if !info
         .sent_shares
         .iter()
