@@ -196,7 +196,13 @@ impl Driver {
         {
             let path = binding.path.clone();
             tokio::task::spawn_blocking(move || -> std::io::Result<()> {
-                Ok(rustix::fs::fsync(std::fs::File::open(path)?)?)
+                let mount = std::fs::File::open(path)?;
+                // mount2 does not implement fsync on directory handles.
+                #[cfg(target_os = "linux")]
+                rustix::fs::syncfs(mount)?;
+                #[cfg(not(target_os = "linux"))]
+                rustix::fs::fsync(mount)?;
+                Ok(())
             })
             .await
             .map_err(|e| Error::new(ErrorCode::Io, e.to_string()))??;
