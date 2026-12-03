@@ -487,8 +487,14 @@ test('OpenCSG Drive generates rclone commands for both terminal types and access
   await page.locator('[data-tab=mount]').click();
   const command = page.locator('#opencsg-drive-page #command');
   await page.locator('#mount-shell').selectOption('powershell');
-  assert.match(await command.textContent(), /rclone\.exe mount \(':s3:example\/editor''s\/'\)/);
-  assert.match(await command.textContent(), /--read-only/);
+  const powershell = await command.textContent();
+  assert.ok(powershell.includes(String.raw`Join-Path $env:LOCALAPPDATA 'Programs\AgentDrive\app\resources\backend\bin\rclone.exe'`));
+  const preflight = powershell.split('Invoke-RestMethod')[0];
+  assert.ok(preflight.includes('Test-Path -LiteralPath $rclonePath -PathType Leaf'));
+  assert.ok(preflight.includes('Get-Command rclone.exe -CommandType Application'));
+  assert.ok(preflight.includes("if (!$rclone) { throw "));
+  assert.match(powershell, /& \$rclonePath mount \(':s3:example\/editor''s\/'\)/);
+  assert.match(powershell, /--read-only/);
   await page.locator('#mount-mode').selectOption('rw');
   assert.doesNotMatch(await command.textContent(), /--read-only/);
   await page.locator('#mount-shell').selectOption('sh');
