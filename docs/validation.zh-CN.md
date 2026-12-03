@@ -34,19 +34,19 @@ python3 tests/cli_smoke.py
 
 流程测试覆盖并发请求重试、原子追加、持有打开句柄时重命名、重启恢复、挂载保存幂等性、并发挂载复用、不同 location 的分支独立性、自动保存时间、远端失败和确认丢失、所有权交接、合并文件编辑、过期挂载变更、缓存保留与回收，以及离线预取。持久化测试覆盖摘要失败、读取租约、事务回滚、请求恢复和未知格式拒绝。MCP 测试验证并发客户端、本地身份共享、免令牌连接，以及 Host/Origin 策略。CLI 测试启动实际进程，验证 stdio MCP、导入和导出的内容与元数据、允许的路径，以及进程重启。
 
-`verify` 执行 rustfmt、禁止警告的 Clippy、workspace 测试和 `tests/architecture.py`。架构检查验证生产 crate 的依赖方向，保证数据库、原生驱动及协议适配器位于核心模块之外，要求继承统一 lint 设置，并检查 Python 测试语法。Make 默认使用已提交的依赖锁定文件。CI 在 Linux、macOS、Windows 执行这些检查；Linux 和 Windows 额外执行原生 branch 切换集成测试。Windows 没有 `python3` 命令时使用 `PYTHON=python`。
+`verify` 执行 rustfmt、禁止警告的 Clippy、workspace 测试和 `tests/architecture.py`。架构检查验证生产 crate 的依赖方向，保证数据库、原生驱动及协议适配器位于核心模块之外，要求继承统一 lint 设置，并检查 Python 测试语法。Make 默认使用已提交的依赖锁定文件。CI 在 Linux、macOS 和 Windows 执行这些检查和原生挂载的分支切换集成测试。Windows 没有 `python3` 命令时使用 `PYTHON=python`。
 
 CLI 与 MCP 集成测试明确使用 UTF-8 读取进程输出和 daemon 文件，支持系统代码页不同的 Windows 环境。上传并发测试通过屏障等待四个请求同时到达，并验证失败传输释放全部许可。
 
 ## 本机文件系统
 
-Linux 和 macOS 需要安装 GeeseFS 及[平台依赖](installation.zh-CN.md)。构建守护进程和 CLI 后，运行 `python3 tests/branch_switch_smoke.py`，验证实际挂载目录的文件访问和分支切换。
+Linux 和 macOS 需要安装挂载工具及[平台依赖](installation.zh-CN.md)。构建守护进程和 CLI 后，运行 `python3 tests/branch_switch_smoke.py`，验证实际挂载目录的文件访问和分支切换。
 
-Windows 安装 WinFsp 后，在 PowerShell 中运行挂载测试：
+Windows 安装 rclone 和 WinFsp 后，在 PowerShell 中运行分支挂载和只读版本测试。
 
 ```powershell
-make -j $env:NUMBER_OF_PROCESSORS test CARGO_FLAGS='-p agentdrive-platform --test native_mount -- --ignored --nocapture'
-make -j $env:NUMBER_OF_PROCESSORS test CARGO_FLAGS='--manifest-path vendor/winfsp_wrs/Cargo.toml --lib'
+python -m pip install boto3==1.44.12
+make -j $env:NUMBER_OF_PROCESSORS drive-s3-verify PYTHON=python NATIVE_MOUNT_TEST=--native-mount
 ```
 
 ## S3 / RustFS
@@ -103,7 +103,7 @@ macOS 26.5、FUSE-T 1.2.9 与独立 RustFS 容器环境中，Codex 创建普通�
 python3 tests/branch_switch_smoke.py
 ```
 
-stdio MCP 测试在另一个进程使用挂载目录期间切换分支，随后检查原路径中的文件内容并重试原请求。Windows 用例检查 WinFsp 返回的目录占用提示及其重试结果。
+stdio MCP 测试在另一个进程使用挂载目录期间切换分支，随后检查原路径中的文件内容并重试原请求。
 
 ## 元数据与发布性能验证
 

@@ -6,7 +6,7 @@
 
 AgentDrive gives people and agents a persistent project space. Agents read source material, write documents and edit code in a local directory. Their work can be saved remotely so an agent on another machine can continue. Branches keep parallel tasks separate, and versions record how the results evolve.
 
-Keep using your preferred agent, editor and terminal. MCP lets agents manage saving, synchronization, branches and handoffs. People can open the **Archive** to read documents and preview images in each branch. On a configured Linux host, each branch can also have an Ubuntu desktop Sandbox with a shared browser and an optional CSGClaw assistant.
+Keep using your preferred agent, editor and terminal. MCP lets agents manage saving, synchronization, branches and handoffs. People can open the **Archive** to read documents and preview images in each branch. On a configured Linux or macOS host, each branch can also have an Ubuntu desktop Sandbox with a shared browser and an optional CSGClaw assistant.
 
 > Development preview; the first formal release has not shipped. AgentDrive is the current product name.
 
@@ -94,7 +94,7 @@ With the [Sandbox runtime configured](docs/sandbox.md), open **Sandboxes** (`/sa
 
 *Screenshots use reproducible demonstration data rendered by the current dashboard. Template details open in a dialog beside the create action.*
 
-The desktop runtime requires Linux x86_64, FUSE and an available KVM or PVM device with a compatible guest kernel. AgentDrive detects the host backend and selects a configured matching kernel on startup. Default instance resources are 4 vCPU, 8 GiB memory and a 16 GiB sparse system disk. Docker is used to build templates; instances run through the worker and included hypervisor. Build scripts, networking, kernel configuration and MCP connection requirements are documented in the [Sandbox guide](docs/sandbox.md) (Chinese).
+The desktop runtime uses KVM or PVM on Linux x86_64 and Apple’s Virtualization.framework on macOS 12 or later. The guest kernel and template must match the host CPU architecture. Default instance resources are 4 vCPU, 8 GiB memory and a 16 GiB sparse system disk. Docker is used to build templates; the native worker runs each instance. Build scripts, networking, kernel configuration and MCP connection requirements are documented in the [Sandbox guide](docs/sandbox.md) (Chinese).
 
 ## Built for agents to operate
 
@@ -120,10 +120,10 @@ Use `branch_switch` to mount the selected branch at the current project path.
 
 ## Get started
 
-Build from source on Linux, macOS or Windows. Linux and macOS use GeeseFS with FUSE or macFUSE. Windows uses WinFsp. [Installation, dependencies and startup commands](docs/installation.md)
+Build from source on Linux, macOS or Windows. macOS uses rclone and the built-in NFS client. Linux and Windows use rclone mount with FUSE 3 and WinFsp respectively. [Installation, dependencies and startup commands](docs/installation.md)
 
 - [Remote storage configuration](docs/configuration.md): local storage, S3, RustFS, Scion, OpenCSG Codes and multiple machines.
 - [Operations and recovery](docs/operations.md): publication confirmation, handoffs, merging and recovery.
 - [Documentation index](docs/README.md): complete usage references and developer documentation.
 
-AgentDrive is licensed under Apache-2.0. Included components retain their licenses, including the WinFsp Rust wrapper (MIT) and the CubeSandbox-derived hypervisor under `sandbox/hypervisor`. Template software has its own license terms and source records.
+AgentDrive is licensed under Apache-2.0. Included components retain their licenses, including rclone (MIT) and the CubeSandbox-derived hypervisor under `sandbox/hypervisor`. Template software has its own license terms and source records.

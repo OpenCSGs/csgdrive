@@ -73,19 +73,6 @@ button:disabled {
   font-weight:650;
   letter-spacing:-.7px;
 }
-.brand-mark {
-  width:30px;
-  height:33px;
-  border:1px solid var(--ink);
-  border-radius:8px;
-  display:grid;
-  place-items:center;
-  background:var(--ink);
-  color:var(--accent-line);
-  font-size:23px;
-  font-weight:600;
-  font-family:monospace;
-}
 
 .branch-icon {
   font-size:23px;

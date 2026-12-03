@@ -1,4 +1,4 @@
-use super::{Connection, Drive, Failure, Info, Kind, Permission, failure};
+use super::{Connection, Failure, Info, Kind, Permission, failure};
 use axum::{
     Json, Router,
     body::Bytes,
@@ -11,12 +11,12 @@ use object_store::{
     Attribute, GetOptions, ObjectStore, PutMode, PutOptions, UpdateVersion, aws::AmazonS3,
     path::Path,
 };
+use reqwest::Client;
 use serde::Deserialize;
-use std::sync::Arc;
 
 const PREVIEW_BYTES: usize = 8 * 1024 * 1024;
 
-pub(super) fn routes() -> Router<Arc<Drive>> {
+pub(super) fn routes() -> Router<Client> {
     Router::new()
         .route("/api/opencsg-drive/file", post(preview).put(save))
         .layer(DefaultBodyLimit::max(PREVIEW_BYTES))
@@ -60,14 +60,14 @@ impl File {
         access.ok_or_else(|| failure(StatusCode::FORBIDDEN, "当前用户没有此文件的访问权限"))
     }
 
-    async fn open(&self, drive: &Drive) -> Result<(AmazonS3, Path, Permission), Failure> {
+    async fn open(&self, http: &Client) -> Result<(AmazonS3, Path, Permission), Failure> {
         let invalid = || failure(StatusCode::BAD_REQUEST, "请选择有效的文件路径");
         let key = Path::parse(&self.path).map_err(|_| invalid())?;
         if self.path.is_empty() || key.as_ref() != self.path || self.path == "opencsg_config.json" {
             return Err(invalid());
         }
-        let target = drive.target(&self.connection)?;
-        let info = target.info(true).await?;
+        let target = self.connection.target(http)?;
+        let info = target.info().await?;
         let access = self.permission(&info)?;
         Ok((target.store(&info, &self.bucket)?, key, access))
     }
@@ -86,11 +86,8 @@ fn storage_error(error: object_store::Error) -> Failure {
     }
 }
 
-async fn preview(
-    State(drive): State<Arc<Drive>>,
-    Json(file): Json<File>,
-) -> Result<Response, Failure> {
-    let (store, key, permission) = file.open(&drive).await?;
+async fn preview(State(http): State<Client>, Json(file): Json<File>) -> Result<Response, Failure> {
+    let (store, key, permission) = file.open(&http).await?;
     let head = store
         .get_opts(
             &key,
@@ -153,12 +150,12 @@ async fn preview(
 }
 
 async fn save(
-    State(drive): State<Arc<Drive>>,
+    State(http): State<Client>,
     Query(file): Query<File>,
     headers: HeaderMap,
     bytes: Bytes,
 ) -> Result<StatusCode, Failure> {
-    let (store, key, permission) = file.open(&drive).await?;
+    let (store, key, permission) = file.open(&http).await?;
     if permission != Permission::Rw {
         return Err(failure(StatusCode::FORBIDDEN, "当前用户只有读取权限"));
     }

@@ -7,7 +7,7 @@
 #opencsg-drive-page .panel-head { margin-bottom:16px; }
 #opencsg-drive-page .panel, #opencsg-drive-page dialog { background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:clamp(18px,3vw,30px); }
 #opencsg-drive-page .panel+.panel { margin-top:16px; }
-#opencsg-drive-page #connect { display:grid; grid-template-columns:1fr 1.5fr auto; gap:16px; align-items:end; margin:6px 0 16px; }
+#opencsg-drive-page #connect { display:grid; grid-template-columns:minmax(0, 1fr) repeat(2, minmax(0, 1.5fr)) auto; gap:16px; align-items:end; margin:6px 0 16px; }
 #opencsg-drive-page label { display:grid; gap:7px; font-weight:550; }
 #opencsg-drive-page input, #opencsg-drive-page select, #opencsg-drive-page button { border:1px solid #cbd5e1; border-radius:8px; background:var(--paper); padding:8px 13px; color:var(--ink); }
 #opencsg-drive-page input, #opencsg-drive-page select { min-width:0; height:40px; }

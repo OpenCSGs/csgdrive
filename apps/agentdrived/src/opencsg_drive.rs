@@ -1,7 +1,7 @@
 //! OpenCSG Drive management calls and S3 listings for the local dashboard.
 mod files;
 
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::time::Duration;
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
 use object_store::{
@@ -14,12 +14,6 @@ use serde_json::{Value, json};
 
 const LOCAL_IAM: &str = "http://127.0.0.1:19851";
 const LOCAL_S3: &str = "http://127.0.0.1:19855";
-
-#[derive(Clone)]
-struct Drive {
-    endpoints: BTreeMap<String, String>,
-    http: Client,
-}
 
 type Failure = (StatusCode, Json<Value>);
 fn failure(status: StatusCode, message: &str) -> Failure {
@@ -40,23 +34,6 @@ fn endpoint(input: &str) -> Option<String> {
 }
 
 pub(super) fn routes() -> agentdrive_model::Result<Router> {
-    let pairs: BTreeMap<String, String> = match std::env::var("AGENTDRIVE_OPENCSG_ENDPOINTS") {
-        Ok(raw) => serde_json::from_str(&raw).map_err(|_| {
-            agentdrive_model::Error::invalid("invalid AGENTDRIVE_OPENCSG_ENDPOINTS JSON")
-        })?,
-        Err(_) => BTreeMap::from([
-            (LOCAL_IAM.into(), LOCAL_S3.into()),
-            ("http://localhost:19851".into(), LOCAL_S3.into()),
-        ]),
-    };
-    let mut endpoints = BTreeMap::new();
-    for (iam, s3) in pairs {
-        let parse = |value: &str| {
-            endpoint(value)
-                .ok_or_else(|| agentdrive_model::Error::invalid("invalid OpenCSG endpoint URL"))
-        };
-        endpoints.insert(parse(&iam)?, parse(&s3)?);
-    }
     let http = Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(20))
@@ -67,40 +44,43 @@ pub(super) fn routes() -> agentdrive_model::Result<Router> {
         .merge(files::routes())
         .route("/api/opencsg-drive/share", post(share))
         .route("/api/opencsg-drive/revoke", post(revoke))
-        .with_state(Arc::new(Drive { endpoints, http })))
+        .with_state(http))
 }
 
 #[derive(Deserialize)]
 struct Connection {
     address: String,
+    s3_address: Option<String>,
     user_id: String,
 }
 struct Target<'a> {
     iam: String,
-    s3: &'a str,
+    s3: String,
     user: &'a str,
     http: &'a Client,
 }
 
-impl Drive {
-    fn target<'a>(&'a self, c: &'a Connection) -> Result<Target<'a>, Failure> {
-        let address = endpoint(&c.address)
+impl Connection {
+    fn target<'a>(&'a self, http: &'a Client) -> Result<Target<'a>, Failure> {
+        let address = endpoint(&self.address)
             .ok_or_else(|| failure(StatusCode::BAD_REQUEST, "请输入完整的 IAM 服务地址"))?;
         let iam = address
             .strip_suffix("/opencsg/v1/getinfo")
             .or_else(|| address.strip_suffix("/opencsg/v1"))
             .unwrap_or(&address);
-        let s3 = self.endpoints.get(iam).ok_or_else(|| {
-            failure(
-                StatusCode::BAD_REQUEST,
-                "此 IAM 地址尚未配置对应的 S3 地址，请检查 AGENTDRIVE_OPENCSG_ENDPOINTS。",
-            )
-        })?;
+        let s3 = match self.s3_address.as_deref() {
+            Some(input) => endpoint(input),
+            None if matches!(iam, LOCAL_IAM | "http://localhost:19851") => {
+                Some(LOCAL_S3.to_owned())
+            }
+            None => None,
+        }
+        .ok_or_else(|| failure(StatusCode::BAD_REQUEST, "请输入完整的 S3 服务地址"))?;
         Ok(Target {
             iam: iam.into(),
             s3,
-            user: &c.user_id,
-            http: &self.http,
+            user: &self.user_id,
+            http,
         })
     }
 }
@@ -140,7 +120,7 @@ struct Info {
     bucket: String,
     received_shares: Vec<Share>,
     sent_shares: Vec<Share>,
-    credentials: Option<Keys>,
+    credentials: Keys,
 }
 
 async fn send_iam_request(req: RequestBuilder) -> Result<Response, Failure> {
@@ -177,12 +157,9 @@ impl Target<'_> {
     }
 
     fn store(&self, info: &Info, bucket: &str) -> Result<AmazonS3, Failure> {
-        let keys = info
-            .credentials
-            .as_ref()
-            .ok_or_else(|| failure(StatusCode::BAD_GATEWAY, "IAM 未返回 S3 凭据"))?;
+        let keys = &info.credentials;
         AmazonS3Builder::new()
-            .with_endpoint(self.s3)
+            .with_endpoint(&self.s3)
             .with_region("us-east-1")
             .with_bucket_name(bucket)
             .with_access_key_id(&keys.access_key_id)
@@ -193,13 +170,10 @@ impl Target<'_> {
             .map_err(|_| failure(StatusCode::BAD_GATEWAY, "无法初始化 S3 客户端"))
     }
 
-    async fn info(&self, keys: bool) -> Result<Info, Failure> {
-        let mut request = self
+    async fn info(&self) -> Result<Info, Failure> {
+        let request = self
             .request(Method::GET, "getinfo")
             .query(&[("user_id", self.user)]);
-        if !keys {
-            request = request.query(&[("include_credentials", false)]);
-        }
         let info: Info = send_iam_request(request)
             .await?
             .json()
@@ -224,11 +198,11 @@ struct Browse {
     cursor: Option<String>,
 }
 async fn browse(
-    State(drive): State<Arc<Drive>>,
+    State(http): State<Client>,
     Json(input): Json<Browse>,
 ) -> Result<Json<Value>, Failure> {
-    let target = drive.target(&input.connection)?;
-    let info = target.info(true).await?;
+    let target = input.connection.target(&http)?;
+    let info = target.info().await?;
     let bucket = input.bucket.as_deref().unwrap_or(&info.bucket);
     let own = bucket == info.bucket;
     let allowed = info.received_shares.iter().filter(|s| {
@@ -302,10 +276,10 @@ struct Grant {
     permission: Permission,
 }
 async fn share(
-    State(drive): State<Arc<Drive>>,
+    State(http): State<Client>,
     Json(input): Json<Grant>,
 ) -> Result<StatusCode, Failure> {
-    let target = drive.target(&input.connection)?;
+    let target = input.connection.target(&http)?;
     let grant = json!({
         "owner_user_id": target.user,
         "grantee_user_id": input.grantee_user_id,
@@ -323,11 +297,11 @@ struct Revoke {
     share_id: String,
 }
 async fn revoke(
-    State(drive): State<Arc<Drive>>,
+    State(http): State<Client>,
     Json(input): Json<Revoke>,
 ) -> Result<StatusCode, Failure> {
-    let target = drive.target(&input.connection)?;
-    let info = target.info(false).await?;
+    let target = input.connection.target(&http)?;
+    let info = target.info().await?;
     if !info
         .sent_shares
         .iter()
@@ -350,17 +324,43 @@ async fn revoke(
 mod tests {
     use super::*;
     use axum::{extract::Query, http::HeaderMap, routing::get};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn custom_iam_requires_a_valid_s3_endpoint() {
+        let http = Client::new();
+        let mut connection = Connection {
+            address: LOCAL_IAM.into(),
+            s3_address: None,
+            user_id: "alice".into(),
+        };
+        assert_eq!(connection.target(&http).unwrap().s3, LOCAL_S3);
+        connection.address = "https://iam.example".into();
+        for value in [
+            None,
+            Some(""),
+            Some("file:///tmp"),
+            Some("https://s3.example/?token=x"),
+        ] {
+            connection.s3_address = value.map(str::to_owned);
+            assert!(matches!(
+                connection.target(&http),
+                Err((StatusCode::BAD_REQUEST, _))
+            ));
+        }
+    }
 
     #[tokio::test]
     async fn browse_uses_paired_s3_and_keeps_signing_credentials_on_the_server() {
-        let upstream = Router::new()
+        let iam = Router::new()
             .route("/opencsg/v1/getinfo", get(|Query(params): Query<BTreeMap<String,String>>| async move {
                 assert_eq!(params, BTreeMap::from([("user_id".into(),"alice".into())]));
                 Json(json!({
                     "user_id":"alice","bucket":"alice","sent_shares":[],"received_shares":[],
                     "credentials":{"access_key_id":"test-access","secret_access_key":"test-secret"}
                 }))
-            }))
+            }));
+        let s3 = Router::new()
             .route("/alice", get(|headers: HeaderMap, Query(params): Query<BTreeMap<String,String>>| async move {
                 assert!(headers["authorization"].to_str().unwrap().contains("Credential=test-access/"));
                 assert_eq!(params["prefix"],"reports/");
@@ -368,24 +368,27 @@ mod tests {
                 assert_eq!(params["continuation-token"],"earlier");
                 r#"<ListBucketResult><Name>alice</Name><IsTruncated>true</IsTruncated><NextContinuationToken>more</NextContinuationToken><CommonPrefixes><Prefix>reports/sub/</Prefix></CommonPrefixes></ListBucketResult>"#
             }));
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = format!("http://{}", listener.local_addr().unwrap());
-        let server = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
-        let drive = Arc::new(Drive {
-            endpoints: BTreeMap::from([(address.clone(), address.clone())]),
-            http: Client::new(),
-        });
+        let iam_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let iam_address = format!("http://{}", iam_listener.local_addr().unwrap());
+        let iam_server = tokio::spawn(async move { axum::serve(iam_listener, iam).await.unwrap() });
+        let s3_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let s3_address = format!("http://{}", s3_listener.local_addr().unwrap());
+        let s3_server = tokio::spawn(async move { axum::serve(s3_listener, s3).await.unwrap() });
         let request = Browse {
             connection: Connection {
-                address: format!("{address}/opencsg/v1/getinfo"),
+                address: format!("{iam_address}/opencsg/v1/getinfo"),
+                s3_address: Some(format!("{s3_address}/")),
                 user_id: "alice".into(),
             },
             bucket: None,
             prefix: "reports/".into(),
             cursor: Some("earlier".into()),
         };
-        let Json(data) = browse(State(drive), Json(request)).await.unwrap();
-        server.abort();
+        let Json(data) = browse(State(Client::new()), Json(request)).await.unwrap();
+        iam_server.abort();
+        s3_server.abort();
+        assert_eq!(data["iam"], iam_address);
+        assert_eq!(data["s3"], s3_address);
         assert_eq!(data["cursor"], "more");
         assert_eq!(
             data["entries"],

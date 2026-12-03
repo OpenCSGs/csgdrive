@@ -143,6 +143,13 @@ impl SandboxApi for SandboxService {
                 ));
             }
         }
+        for record in self.runtime.state.operations(workspace).await? {
+            if record.phase == OperationPhase::WaitingForQuiesce
+                && self.is_initial_mount_prepare(&record, actor, workspace, branch)
+            {
+                self.services.operations.cancel(actor, record.id).await?;
+            }
+        }
         self.driver.delete(&branch.to_string()).await?;
         self.runtime.sandbox_pins.lock().remove(&branch);
         Ok(())
@@ -357,32 +364,55 @@ impl Drop for PendingPin {
 }
 
 impl SandboxService {
-    async fn check_pending_mount_operations(&self, binding: &MountBinding) -> Result<()> {
-        if self
+    fn is_initial_mount_prepare(
+        &self,
+        record: &OperationRecord,
+        actor: &Principal,
+        workspace: WorkspaceId,
+        branch: BranchId,
+    ) -> bool {
+        record.name == "mount_prepare"
+            && &record.principal == actor
+            && record
+                .request_id
+                .starts_with(&format!("sandbox-mount-{branch}-"))
+            && !record.local_saved
+            && matches!(&record.pending, Some(PendingAction::MountChange { old: None, new: Some(new) })
+                if new.workspace == workspace && new.branch == branch && &new.principal == actor
+                    && new.path == self.mount_root.join(branch.to_string())
+                    && new.access == AccessMode::ReadWrite && new.revision.is_none())
+    }
+
+    async fn pending_mount_operations(
+        &self,
+        workspace: WorkspaceId,
+        branch: BranchId,
+        binding: Option<&MountBinding>,
+    ) -> Result<Vec<OperationRecord>> {
+        let path = self.mount_root.join(branch.to_string());
+        Ok(self
             .runtime
             .state
-            .operations(binding.workspace)
+            .operations(workspace)
             .await?
-            .iter()
-            .any(|record| match &record.pending {
-                Some(PendingAction::MountChange { old, new }) => old
-                    .iter()
-                    .chain(new.iter())
-                    .any(|mount| mount.id == binding.id && mount.generation == binding.generation),
-                Some(PendingAction::BranchSwitch { .. }) => true,
-                Some(PendingAction::ApplyRevision { target, .. }) => {
-                    target.branch == binding.branch
+            .into_iter()
+            .filter(|record| match &record.pending {
+                Some(PendingAction::MountChange { old, new }) => {
+                    old.iter().chain(new.iter()).any(|mount| {
+                        binding.map_or_else(
+                            || mount.path == path,
+                            |binding| {
+                                mount.id == binding.id && mount.generation == binding.generation
+                            },
+                        )
+                    })
                 }
-                Some(PendingAction::Transfer { .. }) => record.branch == Some(binding.branch),
+                Some(PendingAction::BranchSwitch { .. }) => true,
+                Some(PendingAction::ApplyRevision { target, .. }) => target.branch == branch,
+                Some(PendingAction::Transfer { .. }) => record.branch == Some(branch),
                 None => false,
             })
-        {
-            return Err(Error::new(
-                ErrorCode::Busy,
-                "当前分支有未完成操作，请在挂载管理中完成该操作后重试",
-            ));
-        }
-        Ok(())
+            .collect())
     }
 
     async fn create_inner(
@@ -406,39 +436,41 @@ impl SandboxService {
             return Err(Error::invalid("模板不存在"));
         }
         let id = branch.to_string();
-        let existing_template = self
-            .driver
-            .status(&id)
-            .await
-            .map(|s| s.template_id)
-            .unwrap_or_else(|_| default_sandbox_template());
-        if let Ok(existing) = self.driver.status(&id).await
-            && template_id
+        let existing = match self.driver.status(&id).await {
+            Ok(status) => Some(status),
+            Err(error) if error.code == ErrorCode::NotFound => None,
+            Err(error) => return Err(error),
+        };
+        if let Some(status) = &existing {
+            if template_id
                 .as_ref()
-                .is_some_and(|id| id != &existing.template_id)
-        {
-            return Err(Error::new(
-                ErrorCode::Busy,
-                "已有 Sandbox 使用其他模板，请删除后重新创建",
-            ));
-        }
-        match self.driver.status(&id).await {
-            Ok(status)
-                if matches!(
-                    status.state,
-                    SandboxState::Ready | SandboxState::Starting | SandboxState::Creating
-                ) =>
+                .is_some_and(|id| id != &status.template_id)
             {
-                return Ok(status);
+                return Err(Error::new(
+                    ErrorCode::Busy,
+                    "已有 Sandbox 使用其他模板，请删除后重新创建",
+                ));
             }
-            Err(error) if error.code != ErrorCode::NotFound => return Err(error),
-            _ => {}
+            if matches!(
+                status.state,
+                SandboxState::Ready | SandboxState::Starting | SandboxState::Creating
+            ) {
+                return Ok(status.clone());
+            }
         }
+        let template_id = template_id.or_else(|| existing.map(|status| status.template_id));
+        let progress_template = match &template_id {
+            Some(id) => id.clone(),
+            None => self
+                .driver
+                .template()
+                .await?
+                .map(|template| template.id)
+                .unwrap_or_else(default_sandbox_template),
+        };
         self.driver
             .report_progress(SandboxStatus {
-                template_id: template_id
-                    .clone()
-                    .unwrap_or_else(|| existing_template.clone()),
+                template_id: progress_template,
                 services: Vec::new(),
                 id: id.clone(),
                 workspace,
@@ -470,16 +502,23 @@ impl SandboxService {
             )
         });
         if binding.is_none() || needs_recovery {
-            if let Some(binding) = binding.as_ref().filter(|_| needs_recovery) {
-                self.check_pending_mount_operations(binding).await?;
-            }
+            let pending = self
+                .pending_mount_operations(workspace, branch, binding.as_ref())
+                .await?;
+            let request_id = match pending.as_slice() {
+                [] => format!("sandbox-mount-{id}-{}", OperationId::new()),
+                [record] if self.is_initial_mount_prepare(record, actor, workspace, branch) => {
+                    record.request_id.clone()
+                }
+                _ => return Err(pending_mount_error()),
+            };
             let prepared = self
                 .services
                 .mounts
                 .prepare(
                     RequestContext {
                         principal: actor.clone(),
-                        request_id: format!("sandbox-mount-{id}-{}", OperationId::new()),
+                        request_id,
                     },
                     PrepareMount {
                         automatic: false,
@@ -530,8 +569,13 @@ impl SandboxService {
                     "分支挂载尚未就绪，请在挂载管理中完成未结束的操作，再点击“恢复挂载”重试",
                 )
             })?;
-        if needs_recovery {
-            self.check_pending_mount_operations(&binding).await?;
+        if needs_recovery
+            && !self
+                .pending_mount_operations(workspace, branch, Some(&binding))
+                .await?
+                .is_empty()
+        {
+            return Err(pending_mount_error());
         }
         {
             let _branch = self.runtime.lock_branch(branch).await;
@@ -572,4 +616,11 @@ impl SandboxService {
             }
         }
     }
+}
+
+fn pending_mount_error() -> Error {
+    Error::new(
+        ErrorCode::Busy,
+        "当前分支有未完成操作，请在挂载管理中完成该操作后重试",
+    )
 }

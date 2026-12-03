@@ -473,3 +473,33 @@ test('collapsed and mobile navigation keep workspace creation accessible', async
   }
   assert.equal(data.creations,undefined);
 });
+
+test('OpenCSG Drive generates rclone commands for both terminal types and access modes', async t => {
+  const {page} = await setup(t);
+  await page.route('**/api/opencsg-drive/browse', route => route.fulfill({json:{
+    bucket:'example', prefix:"editor's/", user_id:'example', writable:true,
+    iam:'http://localhost:19851', s3:'http://localhost:7070', entries:[], sent_shares:[], received_shares:[]
+  }}));
+  await page.goto(endpoint+'/'); await settled(page);
+  await page.locator('#opencsg-drive-nav').click();
+  await page.locator('#connect [name=user]').fill('example');
+  await page.locator('#connect button').click();
+  await page.locator('[data-tab=mount]').click();
+  const command = page.locator('#opencsg-drive-page #command');
+  await page.locator('#mount-shell').selectOption('powershell');
+  const powershell = await command.textContent();
+  assert.ok(powershell.includes(String.raw`Join-Path $env:LOCALAPPDATA 'Programs\AgentDrive\app\resources\backend\bin\rclone.exe'`));
+  const preflight = powershell.split('Invoke-RestMethod')[0];
+  assert.ok(preflight.includes('Test-Path -LiteralPath $rclonePath -PathType Leaf'));
+  assert.ok(preflight.includes('Get-Command rclone.exe -CommandType Application'));
+  assert.ok(preflight.includes("if (!$rclone) { throw "));
+  assert.match(powershell, /& \$rclonePath mount \(':s3:example\/editor''s\/'\)/);
+  assert.match(powershell, /--dir-cache-time 250ms --attr-timeout 0s/);
+  assert.match(powershell, /--vfs-cache-mode writes --vfs-write-back 0s --poll-interval 0s/);
+  assert.match(powershell, /--read-only/);
+  await page.locator('#mount-mode').selectOption('rw');
+  assert.doesNotMatch(await command.textContent(), /--read-only/);
+  await page.locator('#mount-shell').selectOption('sh');
+  assert.match(await command.textContent(), /Darwin\) set -- nfsmount .* -o actimeo=1 -o nonegnamecache --dir-cache-time 1s/);
+  assert.match(await command.textContent(), /Linux\) set -- mount2 --dir-cache-time 250ms --attr-timeout 250ms/);
+});

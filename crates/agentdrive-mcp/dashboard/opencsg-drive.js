@@ -124,10 +124,43 @@ function renderShares(id, grants, sent) {
 }
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 function mountCommand() {
-  const mode=$('mount-mode').value;
-  const resource=view.bucket + (view.prefix ? ':' + view.prefix : '');
+  const windows = $('mount-shell').value === 'powershell';
+  const readOnly = $('mount-mode').value === 'r';
+  // PowerShell recognizes typographic quotes as string delimiters too.
+  const literal = windows
+    ? value => "'" + value.replaceAll("'", "''").replace(/[‘’‚‛]/g, c => "' + [char]" + c.charCodeAt(0) + " + '") + "'"
+    : quote;
+  const rclonePath = ':s3:' + view.bucket + (view.prefix ? '/' + view.prefix : '');
   const infoUrl = new URL(view.iam + '/opencsg/v1/getinfo');
   infoUrl.searchParams.set('user_id', view.user_id);
+  const remote = literal(rclonePath), endpoint = literal(view.s3);
+  const options = '--s3-provider Other --s3-env-auth --s3-force-path-style --s3-no-check-bucket --s3-directory-markers --s3-region us-east-1 --vfs-cache-mode writes --vfs-write-back 0s --poll-interval 0s' + (readOnly ? ' --read-only' : '');
+  if (windows) return [
+    '& {',
+    "  $ErrorActionPreference = 'Stop'",
+    "  $rclonePath = Join-Path $env:LOCALAPPDATA 'Programs\\AgentDrive\\app\\resources\\backend\\bin\\rclone.exe'",
+    '  if (!(Test-Path -LiteralPath $rclonePath -PathType Leaf)) {',
+    '    $rclone = Get-Command rclone.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1',
+    "    if (!$rclone) { throw '找不到 rclone.exe。请安装或修复 AgentDrive，或将 rclone 加入 PATH。' }",
+    '    $rclonePath = $rclone.Path',
+    '  }',
+    '  $keys = (Invoke-RestMethod -Uri (' + literal(infoUrl.href) + ')).credentials',
+    "  if (!$keys.access_key_id -or !$keys.secret_access_key) { throw 'IAM returned incomplete S3 credentials' }",
+    "  $parent = Join-Path $HOME 'mnt'",
+    '  $mountDir = Join-Path $parent (' + literal(view.bucket) + ')',
+    '  [IO.Directory]::CreateDirectory($parent) | Out-Null',
+    '  $previousKey = $env:RCLONE_S3_ACCESS_KEY_ID',
+    '  $previousSecret = $env:RCLONE_S3_SECRET_ACCESS_KEY',
+    '  try {',
+    '    $env:RCLONE_S3_ACCESS_KEY_ID = $keys.access_key_id',
+    '    $env:RCLONE_S3_SECRET_ACCESS_KEY = $keys.secret_access_key',
+    '    & $rclonePath mount (' + remote + ') $mountDir --config NUL --dir-cache-time 250ms --attr-timeout 0s --s3-endpoint (' + endpoint + ') ' + options,
+    '  } finally {',
+    '    $env:RCLONE_S3_ACCESS_KEY_ID = $previousKey',
+    '    $env:RCLONE_S3_SECRET_ACCESS_KEY = $previousSecret',
+    '  }',
+    '}'
+  ].join('\n');
   return [
     '(','  set -eu',
     '  keys=$(curl -fsS '+quote(infoUrl.href)+')',
@@ -135,7 +168,13 @@ function mountCommand() {
     '  AWS_SECRET_ACCESS_KEY=$(printf "%s" "$keys" | jq -er '+quote('.credentials.secret_access_key')+')',
     '  export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY','  unset keys AWS_SESSION_TOKEN',
     '  mount_dir="$HOME/mnt"/'+quote(view.bucket),'  mkdir -p "$mount_dir"',
-    '  geesefs --no-detect --no-expire-multipart --region us-east-1 --endpoint '+quote(view.s3)+' -o '+(mode==='r'?'ro':'rw')+' '+quote(resource)+' "$mount_dir"',')'
+    '  case "$(uname -s)" in',
+    '    Darwin) set -- nfsmount --addr 127.0.0.1:0 -o locallocks -o actimeo=1 -o nonegnamecache --dir-cache-time 1s'+(readOnly?' -o ro':'')+' ;;',
+    '    Linux) set -- mount2 --dir-cache-time 250ms --attr-timeout 250ms ;;',
+    '    *) echo "Supported platforms: macOS and Linux" >&2; exit 1 ;;',
+    '  esac',
+    '  rclone "$@" '+remote+' "$mount_dir" --config /dev/null --s3-endpoint '+endpoint+' '+options,
+    ')'
   ].join('\n');
 }
 function render() {
@@ -155,7 +194,15 @@ function edit(item, revoke=false) {
   $('submit-share').textContent=revoke?'确认取消':'保存分享';
   $('dialog').showModal();
 }
-form.onsubmit = e => { e.preventDefault(); connection={user_id:form.elements.user.value.trim(),address:form.elements.address.value.trim()}; run(async()=>{await browse();tab('files');}); };
+form.onsubmit = e => {
+  e.preventDefault();
+  connection = {
+    user_id: form.elements.user.value.trim(),
+    address: form.elements.address.value.trim(),
+    s3_address: form.elements.s3_address.value.trim()
+  };
+  run(async () => { await browse(); tab('files'); });
+};
 $('disconnect').onclick=()=>{
   view=null; connection=null; floor=''; $('connected').hidden=true; $('disconnect').hidden=true; $('connect-panel').hidden=false;
   $('subtitle').textContent='连接 VersityGW，浏览个人桶和分享给你的文件。'; $('command').textContent=''; status(); form.elements.user.focus();
@@ -163,7 +210,8 @@ $('disconnect').onclick=()=>{
 page.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
 $('drive-refresh').onclick=()=>run(()=>browse(view.bucket,view.prefix,floor));
 $('more').onclick=()=>run(()=>browse(view.bucket,view.prefix,floor,true));
-$('mount-mode').onchange=()=>{$('command').textContent=mountCommand();};
+$('mount-shell').value = /Windows/i.test(navigator.userAgent) ? 'powershell' : 'sh';
+$('mount-shell').onchange = $('mount-mode').onchange=()=>{$('command').textContent=mountCommand();};
 $('copy').onclick=async()=>{try {await navigator.clipboard.writeText(mountCommand()); status('挂载命令已复制。');} catch {status('请选中命令并复制。');}};
 $('dismiss').onclick=()=>$('dialog').close();
 $('share-form').onsubmit=async e=>{

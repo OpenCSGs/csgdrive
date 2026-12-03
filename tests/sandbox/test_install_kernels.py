@@ -1,6 +1,7 @@
 """验证两个内核版本的复制、校验记录和参数检查。"""
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -36,8 +37,32 @@ class InstallKernelsTest(unittest.TestCase):
             command = ['bash', str(SCRIPT), str(kernel), str(output)]
             subprocess.run(command, check=True)
             self.assertEqual(set(json.loads((output / 'kernels.json').read_text())), {'kvm'})
-            result = subprocess.run(command + [str(root / 'missing')], capture_output=True)
-            self.assertNotEqual(result.returncode, 0)
+            for invalid in [root / 'missing', root]:
+                with self.subTest(pvm=invalid):
+                    empty = root / ('out-' + invalid.name)
+                    empty.mkdir()
+                    result = subprocess.run(['bash', str(SCRIPT), str(kernel), str(empty), str(invalid)],
+                                            capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(list(empty.iterdir()), [])
+
+    def test_apple_worker_uses_only_the_supplied_native_kernel(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / 'template'
+            output.mkdir()
+            kernel = root / 'Image'
+            kernel.write_bytes(b'native-kernel')
+            (root / 'vmlinux-pvm').write_bytes(b'pvm')
+            env = dict(os.environ, SANDBOX_KERNEL_MODE='vz')
+            command = ['bash', str(SCRIPT), str(kernel), str(output)]
+            subprocess.run(command, env=env, check=True)
+            self.assertEqual(json.loads((output / 'kernels.json').read_text()), {
+                'vz': {'file': 'vmlinux', 'sha256': hashlib.sha256(kernel.read_bytes()).hexdigest()}})
+            self.assertEqual((output / 'vmlinux').read_bytes(), kernel.read_bytes())
+            self.assertFalse((output / 'vmlinux-pvm').exists())
+            self.assertNotEqual(subprocess.run(command + [str(root / 'vmlinux-pvm')],
+                                               env=env, capture_output=True).returncode, 0)
 
     def test_rejects_pvm_as_kvm(self):
         with tempfile.TemporaryDirectory() as directory:

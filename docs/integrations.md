@@ -2,7 +2,7 @@
 
 [English](integrations.md) | [简体中文](integrations.zh-CN.md)
 
-Start `agentdrived`; the local connection needs no token. Install GeeseFS with FUSE on Linux, GeeseFS with macFUSE on macOS, or WinFsp on Windows. Mount paths must be inside the daemon's `mount_roots`. The agent's execution environment must be able to access the mounted directory.
+Start `agentdrived`; the local connection needs no token. Install rclone on the host. Linux requires FUSE 3, Windows requires WinFsp, and macOS uses its built-in NFS client. Mount paths must be inside the daemon's `mount_roots`. The agent's execution environment must be able to access the mounted directory.
 
 ## MCP and mounted directories
 
@@ -26,7 +26,7 @@ The corresponding MCP tool is `mount_prepare`, with these minimum arguments:
 
 A `location_id` belongs to the daemon data directory and survives restarts. Repeated native mounts reuse the selected branch. To share a branch across remote sandboxes, give each CSI volume its own bucket alias on the same AgentDrive service. Each alias maps to the same workspace and branch IDs. The service dashboard reads that branch directly. [S3 mount setup](../apps/drive-s3/README.md)
 
-Identical mount requests at the same path from the same principal return the existing binding, allowing multiple agents to share the directory. A different principal cannot reuse that binding, including one with `manage` permission. File edits and branch switches affect everyone using that directory. A branch can have one writable desktop directory and a separate mount for its local sandbox. Unmount the desktop directory before attaching it at a different path. Unmounting and agent disconnection preserve the selected branch. Explicit CLI or MCP branch creation provides separate working content.
+Identical mount requests at the same path from the same principal return the existing binding, allowing multiple agents to share the directory. A different principal cannot reuse that binding, including one with `manage` permission. File edits and branch switches affect everyone using that directory. Multiple local directories, including a sandbox mount, can edit the same branch. Unmounting and agent disconnection preserve the selected branch. Explicit CLI or MCP branch creation provides separate working content.
 
 MCP returns `result.binding`, including `id`, `branch`, `path`, and `generation`. Agents use the returned path for file operations. Connecting MCP does not change an agent's working directory or filesystem permissions. `mount_save` accepts `mount` and `expected_binding_generation` to save the mounted branch.
 
@@ -60,7 +60,7 @@ Agents can read and write the mounted directory through their ordinary file tool
 
 ## Branches and dashboard
 
-`agentdrive branch create` and MCP `branch_create` explicitly create branches while preserving the selection. `agentdrive branch switch` and MCP `branch_switch` save the previous branch and update this location's workspace selection. CLI and MCP complete the switch in one call. On Windows, retry the same request after closing any file or directory that WinFsp reports as busy. Other errors preserve their specific cause.
+`agentdrive branch create` and MCP `branch_create` explicitly create branches while preserving the selection. `agentdrive branch switch` and MCP `branch_switch` save the previous branch and update this location's workspace selection. CLI and MCP complete the switch in one call. Other errors preserve their specific cause.
 
 Existing databases retain their branches and selections. With no selection, one writable local branch is reused automatically; multiple writable local branches require an explicit `branch_switch`.
 
@@ -75,7 +75,7 @@ Read-only endpoints are `GET /api/workspaces` and `GET /api/workspaces/{workspac
 
 The cards show active branches, local mount bindings, distinct branches used by ready mounts, and remote synchronization for the selected workspace. Released bindings are excluded; preparing, paused and recovery-required bindings remain visible with their state. The branch graph connects each branch to its exact creation revision using `source_branch` and `base_revision`; source revisions can be commits, autosaves or checkpoints. Click a source revision to inspect it. **Default** marks the local selection for requests that omit a branch; mounted badges count ready directories.
 
-**Mount management** (`/mounts`) selects a branch, local directory and access mode to create a mount. Existing bindings support save and unmount actions. A branch permits one local writable binding. Paths must be within the daemon's configured `mount_roots`; operations apply to the machine running that daemon.
+**Mount management** (`/mounts`) selects a branch, local directory and access mode to create a mount. Existing bindings support save and unmount actions. A branch can have multiple writable mounts. Paths must be within the daemon's configured `mount_roots`; operations apply to the machine running that daemon.
 
 The **Branch and mount relationships** panel on this page shows branch ownership, local paths and principals, access modes, mount states and creation origins. Search branch names, local paths, principals or partial IDs, and filter by branch, owner location or local mounting status. Advanced filters include exact state, mounting location, full mount ID and released bindings. Filters persist in the URL; reset returns to all branches. Pages contain at most 50 rows. **Load more** continues the query, while refresh retains filters and starts from the first page. Record details show the observed storage version/time, and creation details show the captured content root. Remote mounts, selections and machine availability remain unknown.
 

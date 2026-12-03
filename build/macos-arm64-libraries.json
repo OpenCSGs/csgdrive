@@ -1,0 +1,22 @@
+{
+  "libglib-2.90.2-h082bad5_0.conda": {
+    "library": "libglib-2.0.0.dylib",
+    "sha256": "e918788d1516bc0c7d8c967e3994c5c1eb5e0735b46005cd3d027307837af3cc"
+  },
+  "libiconv-1.18-he4c29f2_3.conda": {
+    "library": "libiconv.2.dylib",
+    "sha256": "689a14968267f2f97c07112fca5636e7d756036b9aee969911267c20bd3eea1f"
+  },
+  "libintl-1.0-hae62183_1.conda": {
+    "library": "libintl.8.dylib",
+    "sha256": "50cd23514846dd057c5d3d4f38e29a7948909e51b3b53b99fe4b8a541971edb0"
+  },
+  "libslirp-4.9.7-h74d6eb0_0.conda": {
+    "library": "libslirp.0.dylib",
+    "sha256": "d6dedf54c6491ac966f46e7e5f97e8896247017624d1d6b0ccf80473eaeeca1b"
+  },
+  "pcre2-10.49-he63d830_0.conda": {
+    "library": "libpcre2-8.0.dylib",
+    "sha256": "f43b18fac9436fbd6c34e7d37cbf9db5c689beb90488d54326032ceb59e8905a"
+  }
+}

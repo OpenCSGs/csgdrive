@@ -211,7 +211,12 @@ export function createSandboxControl({api, element, workspace, branch, branchNam
   async function refresh() {
     if (reading || disposed || deleting) return;
     reading = true; const version = epoch;
-    try { const result = await api(endpoint); if (!disposed && version === epoch) show(result.sandbox, result.enabled); }
+    try { const result = await api(endpoint); if (!disposed && version === epoch) {
+      const selection = document.getSelection();
+      if (selection?.type === 'Range' && dialog.contains(selection.anchorNode) &&
+          JSON.stringify([current, enabled]) === JSON.stringify([result.sandbox, result.enabled])) return;
+      show(result.sandbox, result.enabled);
+    } }
     catch (error) { if (!disposed && version === epoch) { status.textContent = error.message; badge.textContent = '状态获取失败'; create.disabled = true; quickCreate.disabled = true; } }
     finally { reading = false; schedule(); }
   }

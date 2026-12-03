@@ -9,8 +9,6 @@ license.workspace = true
 agentdrive-model.workspace = true
 agentdrive-ports.workspace = true
 async-trait.workspace = true
-bytes.workspace = true
-parking_lot.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 
@@ -22,13 +20,15 @@ uuid.workspace = true
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1", features = ["fs", "process"] }
 
-[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
-reqwest.workspace = true
+[target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
+reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-winfsp_wrs = "0.4.1"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_Storage_FileSystem"] }
+dunce = "1.0.5"
+sha2.workspace = true
+tempfile.workspace = true
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [lints]
 workspace = true

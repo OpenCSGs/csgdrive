@@ -352,9 +352,7 @@ impl MountService {
                         .await?;
                 }
             }
-            if self.driver.status(old).await? != NativeMountState::Absent {
-                self.driver.unmount(old).await?;
-            }
+            self.driver.unmount(old).await?;
             let mut released = old.clone();
             released.state = MountState::Released;
             self.runtime
@@ -1480,7 +1478,7 @@ impl RevisionTransition for MountService {
             })
             .collect();
         // Shared clients keep their branch alias through a restore or merge. Flush
-        // before taking the branch lock because GeeseFS writes through the gateway.
+        // before taking the branch lock because the native mount client writes through the gateway.
         let mount = if self.supports_shared_writable_mounts() {
             for binding in live.iter().filter(|m| m.state == MountState::Ready) {
                 self.driver.flush(binding).await?;

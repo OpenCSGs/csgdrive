@@ -19,6 +19,19 @@ struct RuntimeStub {
 }
 #[async_trait]
 impl SandboxRuntime for RuntimeStub {
+    async fn template(&self) -> Result<Option<SandboxTemplate>> {
+        Ok(Some(SandboxTemplate {
+            id: "ubuntu-csgclaw".into(),
+            version: "test".into(),
+            capabilities: vec![],
+            manifest: None,
+            vcpus: 4,
+            memory_gib: 8,
+            disk_gib: 16,
+            max_instances: 2,
+            network_slots: 2,
+        }))
+    }
     async fn mcp_config(&self, id: &str) -> Result<SandboxMcpConfig> {
         Ok(SandboxMcpConfig {
             mcp_servers: BTreeMap::from([(
@@ -43,7 +56,7 @@ impl SandboxRuntime for RuntimeStub {
             gate.notified().await;
         }
         let status = SandboxStatus {
-            template_id: default_sandbox_template(),
+            template_id: request.template_id.unwrap_or_else(default_sandbox_template),
             services: Vec::new(),
             id: request.id.clone(),
             workspace: request.binding.workspace,
@@ -291,6 +304,118 @@ async fn sandbox_initial_mount_failure_reports_the_operation_error() {
         .unwrap();
     assert!(matches!(status.state, SandboxState::Error));
     assert_eq!(status.message.as_deref(), Some(error.message.as_str()));
+}
+
+#[tokio::test]
+async fn sandbox_retries_its_initial_mount_with_the_selected_template() {
+    let f = fixture().await;
+    let template = "ubuntu-csgclaw";
+    for selected in [Some(template.to_string()), None] {
+        f.mounts
+            .fail_mount
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let error = f
+            .sandbox
+            .create_with_template(&f.owner, f.workspace, f.branch, selected)
+            .await
+            .unwrap_err();
+        assert!(error.message.contains("injected mount failure"));
+    }
+    let started = f
+        .sandbox
+        .create(&f.owner, f.workspace, f.branch)
+        .await
+        .unwrap();
+    assert_eq!(started.template_id, template);
+    assert!(matches!(started.state, SandboxState::Ready));
+    let operations: Vec<_> = f
+        .local
+        .operations(f.workspace)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|r| r.name == "mount_prepare")
+        .collect();
+    assert_eq!(operations.len(), 1);
+    assert_eq!(operations[0].phase, OperationPhase::Complete);
+    assert!(operations[0].pending.is_none());
+}
+
+#[tokio::test]
+async fn deleting_after_a_failed_mount_cancels_only_the_sandbox_request() {
+    let f = fixture().await;
+    f.mounts
+        .fail_mount
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(
+        f.sandbox
+            .create(&f.owner, f.workspace, f.branch)
+            .await
+            .is_err()
+    );
+    let initial = f
+        .local
+        .operations(f.workspace)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|r| r.name == "mount_prepare")
+        .unwrap();
+
+    let path = f._directory.path().join("mounts").join("local");
+    f.mounts
+        .fail_mount
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let local = f
+        .engine
+        .services
+        .mounts
+        .prepare(
+            RequestContext {
+                principal: f.owner.clone(),
+                request_id: OperationId::new().to_string(),
+            },
+            PrepareMount {
+                automatic: false,
+                workspace: f.workspace,
+                branch: Some(f.branch),
+                revision: None,
+                path,
+                access: AccessMode::ReadOnly,
+                durability: Durability::Local,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(local.pending.is_some());
+    for _ in 0..2 {
+        f.sandbox
+            .delete(&f.owner, f.workspace, f.branch)
+            .await
+            .unwrap();
+        assert!(
+            f.sandbox
+                .status(&f.owner, f.workspace, f.branch)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+    let cancelled = f.local.operation(initial.id).await.unwrap().unwrap();
+    assert_eq!(cancelled.phase, OperationPhase::Cancelled);
+    assert!(cancelled.pending.is_none());
+    assert_eq!(
+        f.local.operation(local.id).await.unwrap().unwrap().pending,
+        local.pending
+    );
+    assert!(matches!(
+        f.sandbox
+            .create(&f.owner, f.workspace, f.branch)
+            .await
+            .unwrap()
+            .state,
+        SandboxState::Ready
+    ));
 }
 
 #[tokio::test]

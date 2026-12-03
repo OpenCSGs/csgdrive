@@ -28,11 +28,11 @@ A remote error can accompany `local_saved: true`. Keep the existing operation ID
 
 Restore and merge apply may require an attached filesystem to become quiet. An operation in `waiting_for_quiesce` carries its original mount generation. Stop the agent and other processes using that mount, close open files, and leave the directory in any shell. Call `mount_release` with that operation ID and `expected_binding_generation`. Repeating release uses its own stable request ID.
 
-`branch_switch` flushes the previous writable mount and mounts the selected branch at the same path. GeeseFS can switch while another process has the directory open. Reopen files under the path to access the selected branch. On Windows, WinFsp can return `MOUNT_BUSY`. Retry with the original request ID after closing the file or directory. A retry resumes an incomplete mount and replays a completed switch.
+`branch_switch` flushes the previous writable mount and mounts the selected branch at the same path. On Linux, rclone can switch while another process has the directory open. Reopen files under the path to access the selected branch. On Windows, close any application holding the mount directory if the operation returns `MOUNT_BUSY`, then retry with the original request ID. A retry resumes an incomplete mount and replays a completed switch.
 
 The operation verifies the original branch guard again before changing the attachment. A stale target fails without applying the candidate. Generation checks prevent a handle from continuing against a replacement branch. A successful local commit followed by mount failure returns `committed_mount_pending`; the durable result is retained for recovery. Cancellation is accepted only while the original attachment remains unchanged and no local commit has completed.
 
-A normal daemon shutdown stops HTTP traffic and background tasks, saves modified local branches, and suspends its mounts. On Windows, if WinFsp reports a busy directory, the daemon continues serving that filesystem and retries shutdown when the directory is free. Do not remove the state directory while a daemon or filesystem is active.
+A normal daemon shutdown stops HTTP traffic and background tasks, saves modified local branches, and suspends its mounts. Do not remove the state directory while a daemon or filesystem is active.
 
 ## Process restart
 

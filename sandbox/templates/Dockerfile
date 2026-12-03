@@ -1,9 +1,18 @@
 # AgentDrive 修改及来源见 SOURCES.md。
 ARG CUBE_BASE_IMAGE=ghcr.io/tencentcloud/cubesandbox-base:2026.16
-FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS mcp-build
+ARG NODE_BASE_IMAGE=node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
+FROM ${NODE_BASE_IMAGE} AS mcp-build
 WORKDIR /opt/agentdrive-mcp
 COPY mcp/package.json mcp/package-lock.json ./
 RUN npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+
+FROM scratch AS tools-amd64
+ADD --checksum=sha256:9105b0caefe67881bd9549a51c59252d2f1dfe4306d9cc71be0091cd3085d122 https://github.com/agent-sh/computer-use-linux/releases/download/v0.7.53/computer-use-linux-x86_64-unknown-linux-gnu /computer-use-linux
+COPY chromium.json /chromium.json
+FROM scratch AS tools-arm64
+ADD --checksum=sha256:296c1c2f26ac595a7a92ddae0b086c6edd9528b1d8f25e9c868e7908bbf2a9cd https://github.com/agent-sh/computer-use-linux/releases/download/v0.7.53/computer-use-linux-aarch64-unknown-linux-gnu /computer-use-linux
+COPY chromium-arm64.json /chromium.json
+FROM tools-${TARGETARCH} AS desktop-tools
 
 FROM ${CUBE_BASE_IMAGE}
 
@@ -12,6 +21,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 # install look hung for tens of minutes. Override with --build-arg APT_MIRROR=
 # to use upstream, or another mirror.
 ARG APT_MIRROR=http://mirrors.tencent.com/ubuntu
+ARG APT_PORTS_MIRROR=http://ports.ubuntu.com/ubuntu-ports
 
 ENV DISPLAY=:0 \
     SCREEN_WIDTH=1280 \
@@ -31,6 +41,7 @@ RUN if [ -n "${APT_MIRROR}" ]; then \
         sed -i \
             -e "s|http://archive.ubuntu.com/ubuntu|${APT_MIRROR}|g" \
             -e "s|http://security.ubuntu.com/ubuntu|${APT_MIRROR}|g" \
+            -e "s|http://ports.ubuntu.com/ubuntu-ports|${APT_PORTS_MIRROR}|g" \
             /etc/apt/sources.list; \
     fi \
     && apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update \
@@ -77,7 +88,7 @@ RUN if [ -n "${APT_MIRROR}" ]; then \
         epiphany-browser \
         fonts-dejavu-core \
         sudo \
-        iproute2 \
+        curl iproute2 \
         procps \
         e2fsprogs \
         ca-certificates \
@@ -101,10 +112,7 @@ RUN glib-compile-schemas /usr/share/glib-2.0/schemas \
 CMD ["/usr/local/bin/start-desktop.sh"]
 
 ARG COMPUTER_USE_VERSION=0.7.53
-ADD https://github.com/agent-sh/computer-use-linux/releases/download/v${COMPUTER_USE_VERSION}/computer-use-linux-x86_64-unknown-linux-gnu /tmp/computer-use-linux
-RUN echo "9105b0caefe67881bd9549a51c59252d2f1dfe4306d9cc71be0091cd3085d122  /tmp/computer-use-linux" | sha256sum -c - \
-    && install -m 0755 /tmp/computer-use-linux /usr/local/bin/computer-use-linux \
-    && rm /tmp/computer-use-linux
+COPY --from=desktop-tools --chmod=0755 /computer-use-linux /usr/local/bin/computer-use-linux
 
 COPY guest-init.sh guest-helper.py desktop_environment.py desktop_mcp.py /usr/local/bin/
 RUN chmod 755 /usr/local/bin/guest-init.sh /usr/local/bin/guest-helper.py
@@ -115,10 +123,12 @@ RUN apt-get -o Acquire::Retries=3 update \
         libnss3 libnspr4 libasound2 libgbm1 libcups2 libatk-bridge2.0-0 libxkbcommon0 \
     && rm -rf /var/lib/apt/lists/*
 
-ARG CHROMIUM_ARCHIVE=https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/1743918/chrome-linux.zip
-ADD ${CHROMIUM_ARCHIVE} /tmp/chromium.zip
-COPY install-chromium.py chromium.json /tmp/chromium-install/
-RUN python3 /tmp/chromium-install/install-chromium.py /tmp/chromium.zip /tmp/chromium-install/chromium.json /opt/chromium \
+ARG CHROMIUM_ARCHIVE
+COPY install-chromium.py /tmp/chromium-install/
+COPY --from=desktop-tools /chromium.json /tmp/chromium-install/
+RUN archive="${CHROMIUM_ARCHIVE:-$(python3 -c 'import json; print(json.load(open("/tmp/chromium-install/chromium.json"))["url"])')}" \
+    && curl --fail --location --retry 3 "$archive" -o /tmp/chromium.zip \
+    && python3 /tmp/chromium-install/install-chromium.py /tmp/chromium.zip /tmp/chromium-install/chromium.json /opt/chromium \
     && rm -rf /tmp/chromium.zip /tmp/chromium-install
 
 COPY chromium /usr/local/bin/chromium

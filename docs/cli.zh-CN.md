@@ -88,9 +88,9 @@ agentdrive branch switch --workspace "$WORKSPACE" --branch "$BRANCH" --request-i
 agentdrive dashboard --open
 ```
 
-`branch create` 接受可选的 `--source <REVISION>` 或 `--source-branch <BRANCH>`；省略时保存当前分支的工作内容作为来源。结果中的 `result.branch` 为新分支，工作区当前选择保持原值。`branch switch` 更新当前 location 的分支选择和挂载目录。CLI 和 MCP 均在一次调用中完成切换。Windows 上，如果 WinFsp 报告目录占用，请关闭对应文件或目录，使用相同 request ID 重试。其他错误保留具体原因。两个命令会生成 request ID；需要重试时可以提供固定的 `--request-id`。
+`branch create` 接受可选的 `--source <REVISION>` 或 `--source-branch <BRANCH>`；省略时保存当前分支的工作内容作为来源。结果中的 `result.branch` 为新分支，工作区当前选择保持原值。`branch switch` 更新当前 location 的分支选择和挂载目录。CLI 和 MCP 均在一次调用中完成切换。其他错误保留具体原因。两个命令会生成 request ID；需要重试时可以提供固定的 `--request-id`。
 
-`mount` 只需 workspace ID 和目录，重复调用复用相同挂载。同一 location 使用已有选择；新 location 首次挂载时从主分支最近发布的版本创建本机分支。配置 S3 后，可以直接挂载远程 workspace ID。一个分支最多有一个可写挂载，移动目录前需要卸载原挂载。Agent 断开后保留目录。[Agent 集成](integrations.zh-CN.md)说明 MCP 接入和任务保存。
+`mount` 只需 workspace ID 和目录，重复调用复用相同挂载。同一 location 使用已有选择；新 location 首次挂载时从主分支最近发布的版本创建本机分支。配置 S3 后，可以直接挂载远程 workspace ID。多个目录可以同时挂载并修改同一分支。Agent 断开后保留目录。[Agent 集成](integrations.zh-CN.md)说明 MCP 接入和任务保存。
 
 `dashboard` 打印浏览器地址，`dashboard --open` 直接打开页面。Dashboard、CLI 和 MCP 无需访问令牌。已有启动命令中的 `--token-file` 参数可以保留，程序会忽略该参数。左侧展示全部工作区，选择后通过旁边的菜单进入具体功能；左下角提供全局设置。详见[配置说明](configuration.zh-CN.md)。
 

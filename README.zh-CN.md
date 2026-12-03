@@ -6,7 +6,7 @@
 
 AgentDrive 给人和 Agent 一个可以持续使用的项目空间。Agent 在本地目录中读取资料、生成文档和修改代码；工作成果可以保存到远端，让另一台机器上的 Agent 接着完成任务。分支保留不同任务的工作内容，版本记录每次成果的变化。
 
-你可以继续使用熟悉的 Agent、编辑器和终端，通过 MCP 让 Agent 管理资料的保存、同步、分支与交接。人在浏览器的 **档案室** 中直接查看各个分支的文档和图片。配置 Linux 运行环境后，每个分支还可以拥有 Ubuntu 桌面 Sandbox，共用桌面中的浏览器，并选择预装 CSGClaw 助手的模板。
+你可以继续使用熟悉的 Agent、编辑器和终端，通过 MCP 让 Agent 管理资料的保存、同步、分支与交接。人在浏览器的 **档案室** 中直接查看各个分支的文档和图片。配置 Linux 或 macOS 运行环境后，每个分支还可以拥有 Ubuntu 桌面 Sandbox，共用桌面中的浏览器，并选择预装 CSGClaw 助手的模板。
 
 > 当前为开发预览，尚未发布首个正式版本。产品名称暂为 AgentDrive。
 
@@ -16,11 +16,11 @@ AgentDrive 给人和 Agent 一个可以持续使用的项目空间。Agent 在�
 
 ## 连接 OpenCSG Drive
 
-在本地仪表盘打开 **OpenCSG Drive**，输入 IAM 用户名和服务地址。默认地址为 `http://127.0.0.1:19851`，S3 使用 `http://127.0.0.1:19855`。已有隧道或本地服务需要能访问这两个端口。可浏览个人桶、打开收到的目录分享、设置或取消文件和目录的 `r`（只读）与 `rw`（读写）分享，并为当前目录复制 GeeseFS 挂载命令。命令在执行时获取密钥。
+在本地仪表盘打开 **OpenCSG Drive**，输入用户名、IAM 地址和 S3 地址。IAM 默认使用 `http://127.0.0.1:19851`，S3 使用 `http://127.0.0.1:19855`。已有隧道或本地服务需要能访问这两个端口。可浏览个人桶、打开收到的目录分享、设置或取消文件和目录的 `r`（只读）与 `rw`（读写）分享，并为当前目录复制挂载命令。命令在执行时获取密钥。
 
-点击桶内文件或分享列表中的文件名即可预览。拥有者和获得 `rw` 权限的用户可以编辑 UTF-8 文本，也可以选择本地文件替换二进制内容。网页支持保存最多 8 MiB 的文件，更大的文件可通过 GeeseFS 编辑。
+点击桶内文件或分享列表中的文件名即可预览。拥有者和获得 `rw` 权限的用户可以编辑 UTF-8 文本，也可以选择本地文件替换二进制内容。网页支持保存最多 8 MiB 的文件，更大的文件可通过挂载目录编辑。
 
-使用其他端点时，在启动 `agentdrived` 前设置 `AGENTDRIVE_OPENCSG_ENDPOINTS`，内容为 IAM 基地址到 S3 基地址的 JSON 映射。例如 `{"http://127.0.0.1:19051":"http://127.0.0.1:19055"}`。页面中的地址可以填写 IAM 基地址，也可以填写完整的 `/opencsg/v1/getinfo` 地址。该页面面向本机受信任的操作者，当前 VersityGW 管理接口允许调用者管理输入的用户名。
+连接其他部署时，在页面上填写对应的 IAM 和 S3 服务地址。IAM 字段支持基地址和完整的 `/opencsg/v1/getinfo` 地址。该页面面向本机受信任的操作者，当前 VersityGW 管理接口允许调用者管理输入的用户名。
 
 ## 围绕项目持续工作
 
@@ -106,7 +106,7 @@ Agent 可以通过 `mount_save` 请求远端保存，并通过操作结果检查
 
 *截图使用演示数据，由当前 Dashboard 页面生成。模板详情通过弹窗展示，查看详情和创建按钮并列。*
 
-桌面运行环境需要 Linux x86_64、FUSE、可用的 KVM 或 PVM 设备及对应的 guest 内核。AgentDrive 在启动时检测宿主机后端，并选择已经配置的匹配内核。默认每个实例使用 4 vCPU、8 GiB 内存和 16 GiB 按需分配的系统磁盘。Docker 用于构建模板，实例由 worker 和仓库内的 hypervisor 运行。构建步骤、网络、内核配置和 MCP 连接条件见 [Sandbox 使用说明](docs/sandbox.md)。
+Linux x86_64 使用 KVM 或 PVM。macOS 12 及以上版本使用 Apple 的 Virtualization.framework，guest 内核和模板需要匹配 Mac 的 CPU 架构。默认每个实例使用 4 vCPU、8 GiB 内存和 16 GiB 按需分配的系统磁盘。Docker 用于构建模板，由本机 worker 运行实例。构建步骤、网络、内核配置和 MCP 连接条件见 [Sandbox 使用说明](docs/sandbox.md)。
 
 ## 方便 Agent 操控
 
@@ -132,10 +132,10 @@ Agent 可以通过 `mount_save` 请求远端保存，并通过操作结果检查
 
 ## 开始使用
 
-目前从源码构建，支持 Linux、macOS 和 Windows。Linux 和 macOS 使用 GeeseFS，分别需要 FUSE 和 macFUSE。Windows 使用 WinFsp。[安装、平台依赖与启动命令](docs/installation.zh-CN.md)
+目前从源码构建，支持 Linux、macOS 和 Windows。macOS 使用 rclone 和系统 NFS 客户端。Linux 和 Windows 使用 rclone mount，分别依赖 FUSE 3 和 WinFsp。[安装、平台依赖与启动命令](docs/installation.zh-CN.md)
 
 - [配置远程存储](docs/configuration.zh-CN.md)：本地模式、S3、RustFS、Scion、OpenCSG Codes 与多台机器配置。
 - [操作与恢复](docs/operations.zh-CN.md)：远端确认、交接、分支合并及异常恢复。
 - [文档目录](docs/README.zh-CN.md)：完整使用参考与开发文档。
 
-AgentDrive 使用 Apache-2.0 许可证。包含的组件保留各自许可证，包括 WinFsp Rust wrapper（MIT）及 `sandbox/hypervisor` 中源自 CubeSandbox 的 hypervisor。模板软件保留各自许可条款与来源记录。
+AgentDrive 使用 Apache-2.0 许可证。包含的组件保留各自许可证，包括 rclone（MIT）及 `sandbox/hypervisor` 中源自 CubeSandbox 的 hypervisor。模板软件保留各自许可条款与来源记录。

@@ -84,32 +84,34 @@ impl TemplateConfig {
         })
     }
 }
+impl Config {
+    pub(super) fn configured_templates(&self) -> Vec<TemplateConfig> {
+        let mut templates = Vec::new();
+        if !self.image.as_os_str().is_empty() {
+            templates.push(TemplateConfig {
+                id: default_sandbox_template(),
+                version: "local".into(),
+                image: self.image.clone(),
+                kernel: self.kernel.clone(),
+                profile: "ubuntu".into(),
+                vcpus: 4,
+                memory_gib: 8,
+                disk_gib: 16,
+            });
+        }
+        templates.extend(self.templates.clone());
+        templates
+    }
+}
 impl NativeSandbox {
-    pub(super) fn boot_kernel(
-        &self,
-        template: &TemplateConfig,
-        mode: super::kernel::HostMode,
-    ) -> Result<PathBuf> {
+    pub(super) fn configured_kernel(&self, template: &TemplateConfig) -> PathBuf {
         // 实例保留系统盘和模板版本，启动内核采用当前部署配置。
         let configured = self
+            .config
             .configured_templates()
             .into_iter()
             .find(|item| item.id == template.id);
-        mode.select_kernel(configured.as_ref().unwrap_or(template).kernel.as_path())
-    }
-    pub(super) fn configured_templates(&self) -> Vec<TemplateConfig> {
-        let mut templates = vec![TemplateConfig {
-            id: default_sandbox_template(),
-            version: "local".into(),
-            image: self.config.image.clone(),
-            kernel: self.config.kernel.clone(),
-            profile: "ubuntu".into(),
-            vcpus: 4,
-            memory_gib: 8,
-            disk_gib: 16,
-        }];
-        templates.extend(self.config.templates.clone());
-        templates
+        configured.as_ref().unwrap_or(template).kernel.clone()
     }
     pub(super) async fn resolve_template(
         &self,
@@ -122,13 +124,14 @@ impl NativeSandbox {
             Ok(bytes) => serde_json::from_slice::<TemplateConfig>(&bytes)?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 let name = if directory.join("ubuntu.ext4").exists() {
-                    default_sandbox_template()
+                    Some("ubuntu-desktop")
                 } else {
-                    requested.unwrap_or("ubuntu-desktop").into()
+                    requested
                 };
-                self.configured_templates()
+                self.config
+                    .configured_templates()
                     .into_iter()
-                    .find(|item| item.id == name)
+                    .find(|item| name.is_none_or(|id| item.id == id))
                     .ok_or_else(|| Error::invalid("模板不存在"))?
             }
             Err(error) => return Err(error.into()),

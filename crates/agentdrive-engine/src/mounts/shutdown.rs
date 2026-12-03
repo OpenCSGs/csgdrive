@@ -38,13 +38,12 @@ impl MountService {
 
     async fn suspend_native(&self, mut binding: MountBinding) -> Result<()> {
         match self.driver.status(&binding).await? {
-            NativeMountState::Mounted => {
+            NativeMountState::Mounted | NativeMountState::Absent => {
                 self.driver.unmount(&binding).await.map_err(|mut error| {
                     error.message = format!("{}: {}", binding.path.display(), error.message);
                     error
                 })?
             }
-            NativeMountState::Absent => (),
             NativeMountState::Unknown => {
                 // A native rebind may have succeeded just before persisting its new generation.
                 // Only detach a replacement positively identified by the driver and journal.

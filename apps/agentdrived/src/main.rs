@@ -1,5 +1,5 @@
 mod opencsg_drive;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod sandbox;
 mod settings;
 use agentdrive_config::{ConfigStore, initialize};
@@ -32,6 +32,9 @@ enum Command {
     Serve {
         #[arg(long)]
         config: PathBuf,
+        /// Report the bound dashboard URL on stdout and shut down when the parent closes stdin.
+        #[arg(long)]
+        desktop: bool,
         /// Serve branch objects over S3 on this private address.
         #[arg(long)]
         drive_s3_listen: Option<SocketAddr>,
@@ -63,6 +66,7 @@ async fn run(arguments: Arguments) -> Result<()> {
         }
         Command::Serve {
             config,
+            desktop,
             drive_s3_listen,
             drive_s3_admin_port,
         } => {
@@ -70,6 +74,7 @@ async fn run(arguments: Arguments) -> Result<()> {
                 ConfigStore::open(&config)?,
                 drive_s3_listen,
                 drive_s3_admin_port,
+                desktop,
             )
             .await
         }
@@ -79,6 +84,7 @@ async fn serve(
     settings: Arc<ConfigStore>,
     s3_listen: Option<SocketAddr>,
     s3_admin_port: Option<u16>,
+    desktop: bool,
 ) -> Result<()> {
     let config = settings.startup();
     let local = Arc::new(LocalBackend::open(&config.data_dir)?);
@@ -109,6 +115,15 @@ async fn serve(
         runtime: tokio::runtime::Handle::current(),
     }))?;
     let cancellation = CancellationToken::new();
+    if desktop {
+        let parent_closed = cancellation.clone();
+        std::thread::Builder::new()
+            .name("desktop-parent".into())
+            .spawn(move || {
+                let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+                parent_closed.cancel();
+            })?;
+    }
     let shutdown = cancellation.clone();
     let signal = tokio::spawn(async move {
         shutdown_signal().await;
@@ -117,11 +132,11 @@ async fn serve(
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     let address = listener.local_addr()?;
     let services = engine.services.clone();
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     let mut services = services;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     let mut sandbox_monitor = None;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     if let Some(path) = std::env::var_os("AGENTDRIVE_SANDBOX_CONFIG") {
         let sandbox_config: sandbox::Config = serde_json::from_reader(std::fs::File::open(path)?)?;
         let mount_root = sandbox_config.mount_root.clone();
@@ -176,27 +191,35 @@ async fn serve(
         credentials.1.clone(),
     )
     .await?;
-    let (endpoint, _admin_endpoint) = endpoints.local_addresses()?;
+    let (endpoint, admin_endpoint) = endpoints.local_addresses()?;
     if s3_listen.is_none() {
         local.remember_local_s3_port(endpoint.port())?;
     }
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     {
-        driver.configure_geesefs(
+        driver.configure_s3_gateway(
             format!("http://{endpoint}"),
-            format!("http://{_admin_endpoint}"),
+            format!("http://{admin_endpoint}"),
             credentials.0,
             credentials.1,
         )?;
     }
-    // GeeseFS needs both listeners during startup restoration and unmount flushing.
+    // S3 mount clients need both listeners during startup restoration and unmount flushing.
     let s3_shutdown = CancellationToken::new();
     let s3_guard = s3_shutdown.clone().drop_guard();
     let mut s3 = tokio::spawn(endpoints.serve(s3_shutdown));
     engine.restore_native_mounts().await?;
+    if desktop {
+        use std::io::Write;
+        let ready = serde_json::json!({
+            "type": "ready", "pid": std::process::id(),
+            "url": format!("http://{address}"), "version": env!("CARGO_PKG_VERSION")
+        });
+        writeln!(std::io::stdout().lock(), "{ready}")?;
+    }
     tracing::info!(endpoint = %format!("http://{address}/mcp"), location = %engine.runtime.location, "AgentDrive is ready");
     let mut workers = tokio::task::JoinSet::new();
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     if let Some(sandbox) = sandbox_monitor {
         let cancellation = cancellation.clone();
         workers.spawn(async move {
@@ -305,7 +328,13 @@ async fn serve(
             if sandbox
                 .status(&mount.principal, mount.workspace, mount.branch)
                 .await?
-                .is_some()
+                .is_some_and(|status| {
+                    !matches!(
+                        status.state,
+                        agentdrive_ports::SandboxState::Error
+                            | agentdrive_ports::SandboxState::Stopped
+                    )
+                })
             {
                 sandbox
                     .stop(&mount.principal, mount.workspace, mount.branch)

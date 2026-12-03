@@ -42,10 +42,10 @@ jobs:
             target
           key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-
-      - name: Install FUSE and GeeseFS
+      - name: Install FUSE and rclone
         run: |
           sudo apt-get update && sudo apt-get install -y fuse3
-          make install-geesefs BINDIR="$RUNNER_TEMP/bin"
+          make install-mount-client BINDIR="$RUNNER_TEMP/bin"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Verify workspace
         run: make -j "$(nproc)" verify
@@ -61,11 +61,11 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/drive-sdk"
           "$RUNNER_TEMP/drive-sdk/bin/pip" install boto3==1.44.12
-          make -j "$(nproc)" drive-s3-verify GEESEFS_TEST=--geesefs PYTHON="$RUNNER_TEMP/drive-sdk/bin/python"
+          make -j "$(nproc)" drive-s3-verify NATIVE_MOUNT_TEST=--native-mount PYTHON="$RUNNER_TEMP/drive-sdk/bin/python"
       - name: Start isolated RustFS
         run: |
           docker run -d --name agentdrive-test-s3 -p 127.0.0.1:9000:9000 -e RUSTFS_ACCESS_KEY=AGENTDRIVETESTLOCAL -e RUSTFS_SECRET_KEY=agentdrive-local-integration-secret-2026 rustfs/rustfs@sha256:60f4f2f41ce95216f8cac676e69f9d90c0bfec458a3bc7fd7fb9b7c2452ac57a /data
-          for attempt in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if curl --silent --fail http://127.0.0.1:9000/health; then exit 0; fi
             sleep 1
           done
@@ -101,15 +101,30 @@ jobs:
           restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-
       - name: Verify workspace
         run: make -j "$(sysctl -n hw.ncpu)" verify
-      - name: Verify GeeseFS client
+      - name: Verify macOS Sandbox worker and templates
         run: |
-          make install-geesefs BINDIR="$RUNNER_TEMP/bin"
-          "$RUNNER_TEMP/bin/geesefs" --version
+          brew install libslirp pkgconf
+          make -j "$(sysctl -n hw.ncpu)" sandbox-verify
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: build/install-rclone.py
+      - name: Install rclone
+        run: |
+          make install-mount-client BINDIR="$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/rclone" version
       - name: Verify CLI and stdio MCP
         run: |
           make -j "$(sysctl -n hw.ncpu)" build
           python3 tests/cli_smoke.py
           python3 tests/config_smoke.py
+      - name: Verify branch switching and shared NFS mounts
+        run: |
+          python3 tests/branch_switch_smoke.py
+          python3 -m venv "$RUNNER_TEMP/drive-sdk"
+          "$RUNNER_TEMP/drive-sdk/bin/pip" install boto3==1.44.12
+          make -j "$(sysctl -n hw.ncpu)" drive-s3-verify NATIVE_MOUNT_TEST=--native-mount PYTHON="$RUNNER_TEMP/drive-sdk/bin/python"
   windows:
     runs-on: windows-2022
     timeout-minutes: 40
@@ -126,25 +141,27 @@ jobs:
             target
           key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-
-      - name: Install WinFsp SDK and driver
+      - name: Install WinFsp and rclone
         shell: pwsh
         run: |
           $installer = Join-Path $env:RUNNER_TEMP 'winfsp.msi'
-          Invoke-WebRequest 'https://github.com/winfsp/winfsp/releases/download/v2.1/winfsp-2.1.25156.msi' -OutFile $installer
-          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne '073A70E00F77423E34BED98B86E600DEF93393BA5822204FAC57A29324DB9F7A') { throw 'WinFsp checksum mismatch' }
-          $process = Start-Process msiexec.exe -ArgumentList @('/i', $installer, '/qn', 'ADDLOCAL=ALL', '/norestart') -Wait -PassThru
+          $dependency = Get-Content build/winfsp.json -Raw | ConvertFrom-Json
+          Invoke-WebRequest $dependency.url -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne $dependency.sha256) { throw 'WinFsp checksum mismatch' }
+          $process = Start-Process msiexec.exe -ArgumentList @('/i', $installer, '/qn', '/norestart') -Wait -PassThru
           if ($process.ExitCode -notin @(0, 3010)) { throw "WinFsp installation failed: $($process.ExitCode)" }
-          "${env:ProgramFiles(x86)}\WinFsp\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          python build/install-rclone.py "$env:RUNNER_TEMP/drive-bin"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:RUNNER_TEMP/drive-bin" | Out-File -FilePath $env:GITHUB_PATH -Append
           if (-not (Get-Command make -ErrorAction SilentlyContinue)) { choco install make --yes --no-progress }
       - name: Verify workspace
         shell: pwsh
         run: make -j $env:NUMBER_OF_PROCESSORS verify PYTHON=python
-      - name: Verify WinFsp volume flush regression
+      - name: Verify shared Windows mounts, snapshots and restart
         shell: pwsh
-        run: make -j $env:NUMBER_OF_PROCESSORS test CARGO_FLAGS='--manifest-path vendor/winfsp_wrs/Cargo.toml --lib'
-      - name: Verify native mount
-        shell: pwsh
-        run: make -j $env:NUMBER_OF_PROCESSORS test CARGO_FLAGS='--locked -p agentdrive-platform --test native_mount -- --ignored --nocapture --test-threads=1'
+        run: |
+          python -m pip install boto3==1.44.12
+          make -j $env:NUMBER_OF_PROCESSORS drive-s3-verify PYTHON=python NATIVE_MOUNT_TEST=--native-mount
       - name: Verify CLI and stdio MCP
         shell: pwsh
         run: |

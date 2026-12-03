@@ -1,12 +1,12 @@
 # 分支 Ubuntu Sandbox
 
-分支管理页面提供创建、打开桌面、停止和重新启动功能。每个分支使用独立 Ubuntu 系统磁盘，`/workspace` 通过 virtio-fs 访问宿主机的 GeeseFS 挂载目录。每个虚拟机使用独立目录，GeeseFS 通过本机 drive-s3 读写该实例的工作区分支。实例由 agentdrived 的内部 worker 管理，worker 链接 CubeSandbox hypervisor。
+分支管理页面提供创建、打开桌面、停止和重新启动功能。每个分支使用独立 Ubuntu 系统磁盘，`/workspace` 通过 virtio-fs 访问宿主机的分支挂载目录。每个虚拟机使用独立目录，挂载工具通过本机 drive-s3 读写该实例的工作区分支。实例由 agentdrived 的内部 worker 管理，Linux worker 使用 CubeSandbox hypervisor，macOS worker 使用 Apple 的 Virtualization.framework。
 
 正常停止会等待 guest 同步文件。同步失败时实例继续运行，页面显示原因，并提供「强制停止」；输入分支名称确认后会终止进程，尚未同步的修改可能丢失。进程退出等待有超时限制。worker 异常退出后，后台检查会释放分支保护，允许卸载或切换分支；重新启动期间仍保留分支保护。
 
 CSGClaw 的登录回调使用当前实例的 `csgclaw.<工作区>.<分支>.localhost:<AgentDrive 端口>` 地址。AgentDrive 写入实例的助手启动信息，启动脚本通过 CSGClaw 的 `--endpoint` 参数传入地址；已有实例的旧回调配置会被启动参数覆盖。更换 AgentDrive 端口后重新启动 Sandbox 即可更新。STG 登录沿用相同代理入口。
 
-运行主机需要 Linux x86_64、已启用的 KVM 或 PVM、GeeseFS、FUSE 3、至少 9 GiB 可用内存，以及可用的 Docker 镜像构建环境。每个实例使用 4 vCPU、8 GiB 内存和 16 GiB 按需分配的系统磁盘。默认同时运行两个实例，可以通过 `max_instances` 调整数量。
+Linux x86_64 需要启用 KVM 或 PVM 并安装 FUSE 3。Mac 需要 macOS 12 或以上版本、支持虚拟化的 CPU。macOS 使用 rclone 和系统 NFS 客户端，Linux 使用 rclone 和 FUSE 3。默认模板启动需要 9 GiB 可用内存。构建模板使用 Docker。每个实例使用 4 vCPU、8 GiB 内存和 16 GiB 按需分配的系统磁盘。默认同时运行两个实例，可以通过 `max_instances` 调整数量。
 
 ## 桌面使用
 
@@ -20,7 +20,7 @@ CSGClaw 的登录回调使用当前实例的 `csgclaw.<工作区>.<分支>.local
 
 模板安装 `xdg-utils`，桌面启动时为用户配置 Chromium 为 HTTP、HTTPS 和 HTML 的默认应用。在桌面终端执行 `xdg-open https://example.com` 即可打开网页。
 
-Chromium 来自官方 Linux 构建，版本与 SHA-256 记录在 `sandbox/templates/chromium.json`，构建模板时校验下载内容。该构建需要随模板更新。程序以桌面用户身份运行，并保留 Chromium 自身的进程隔离。模板包含 `fonts-noto-cjk` 和 `fonts-noto-color-emoji`，支持中文与表情显示。
+桌面浏览器使用官方 Linux 构建。AMD64 使用 Chromium，ARM64 使用 Chrome for Testing，共用 `chromium` 命令。版本与 SHA-256 分别记录在 `sandbox/templates/chromium.json` 和 `sandbox/templates/chromium-arm64.json`，构建模板时校验下载内容。该构建需要随模板更新。程序以桌面用户身份运行，并保留 Chromium 自身的进程隔离。模板包含 `fonts-noto-cjk` 和 `fonts-noto-color-emoji`，支持中文与表情显示。
 
 当前桌面会话通过脚本启动，Chromium 使用 `basic` 凭据存储，以便直接启动浏览器。该模式没有系统密钥环提供的独立凭据加密；实例系统磁盘需要按用户数据保护。
 
@@ -65,14 +65,14 @@ Chromium 在 Ubuntu 的 `DISPLAY=:0` 运行，用户目录固定为 `/home/user/
 
 ## 构建
 
-安装 Rust，以及发行版的 `libseccomp-dev`、`libcap-ng-dev`。构建命令：
+在 Linux 上安装 Rust，以及发行版的 `libseccomp-dev`、`libcap-ng-dev`。构建命令：
 
 ```bash
 cargo build --release -p agentdrived -p agentdrive
-cargo build --release --locked --manifest-path sandbox/worker/Cargo.toml
+make -j "$(nproc)" sandbox-worker
 ```
 
-worker 使用 `sandbox/hypervisor` 中的本地源码，通过独立 Cargo workspace 构建。源码来自 CubeSandbox commit `4411c96ba8658a959de34693f54f4918db2a432f`，原文件、PVM/KVM 支持及内置 virtio-fs 实现均保留。来源、文件校验值和许可证位于该目录，`make sandbox-verify` 检查来源记录、worker 编译和模板相关测试。linux-loader 固定为 0.13.0。
+Linux worker 使用 `sandbox/hypervisor` 中的本地源码，通过独立 Cargo workspace 构建。源码来自 CubeSandbox commit `4411c96ba8658a959de34693f54f4918db2a432f`，原文件、PVM/KVM 支持及内置 virtio-fs 实现均保留。来源、文件校验值和许可证位于该目录，`make sandbox-verify` 检查来源记录、worker 编译和模板相关测试。linux-loader 固定为 0.13.0。
 
 Ubuntu 模板继续基于腾讯的 `ghcr.io/tencentcloud/cubesandbox-base:2026.16` 镜像。使用 `CUBE_BASE_IMAGE` 可以指定同一镜像的内部镜像仓库地址。桌面文件来源和修改记录见 `sandbox/templates/SOURCES.md`，该说明及上游许可证随模板安装到 `/usr/share/doc/agentdrive-sandbox/`。
 
@@ -88,15 +88,45 @@ sandbox/templates/build-image.sh /absolute/path/template /absolute/path/vmlinux
 
 CSGClaw 模板通过 `sandbox/templates/build-assistant-image.sh` 在本地构建的 `agentdrive-ubuntu:local` 上增加助手。先完成桌面模板构建，再执行助手构建脚本。更新部署时切换模板路径和版本；已有实例保留原系统磁盘，新建实例使用新模板。替换 worker 后需要重启服务及实例。
 
+### macOS 构建与配置
+
+安装 Xcode Command Line Tools 和 Rust。使用 Docker Desktop 构建模板，使用 Homebrew 安装用户态 IPv4 网络需要的库。以下命令在仓库根目录执行。
+
+```bash
+brew install go libslirp pkgconf
+make install-mount-client
+make -j "$(sysctl -n hw.ncpu)" sandbox-worker
+cargo build --release -p agentdrived -p agentdrive
+bash sandbox/templates/build-image.sh /absolute/path/template /absolute/path/native-linux-kernel
+bash sandbox/templates/build-assistant-image.sh /absolute/path/assistant-template /absolute/path/native-linux-kernel
+```
+
+Apple Silicon 使用未压缩的 ARM64 Linux `Image` 和 ARM64 系统盘。Intel Mac 使用 x86_64 Linux `bzImage` 和 AMD64 系统盘。构建脚本按主机架构选取浏览器、桌面工具和助手。直接启动系统盘时，内核需要内置 ext4、devtmpfs、virtio PCI、block、console、net、virtio-fs 和 virtio-vsock 驱动。安装的 worker 带有 `com.apple.security.virtualization` 签名权限。Apple Silicon 上已验证使用 Docker Desktop 随附的 ARM64 内核。安装包包含 `/Applications/Docker.app/Contents/Resources/linuxkit/kernel` 时，可以将这个路径传给两个模板构建命令。
+
+配置沿用下方示例中的模板、实例、挂载和 noVNC 路径。Mac 的 `worker` 填写仓库中 `target/release/agentdrive-sandbox-worker` 的绝对路径，`kernel` 填写构建脚本输出的 `vmlinux`。实例目录应使用较短的绝对路径，以便分支的 Unix socket 路径符合系统长度限制。
+
+省略 `networks` 时实例保持离线，桌面、工作区和 MCP 通过 virtio-fs 与 vsock 工作。需要两个实例同时访问公网时，配置如下。每个 worker 的 IPv4 网络相互独立，只转发发往公网的流量，阻止访问宿主机和私有地址。可通过每项的 `dns` 指定公网 IPv4 DNS 服务器。
+
+```json
+{ "networks": [{"mode": "nat"}, {"mode": "nat"}] }
+```
+
+使用现有模板验证 macOS 实例的创建、同步停止、重新启动和删除时，测试会创建临时的实例目录和共享目录。
+
+```bash
+AGENTDRIVE_TEST_SANDBOX_CONFIG=/absolute/path/runtime.json \
+  make -j "$(sysctl -n hw.ncpu)" test CARGO_FLAGS='--locked -p agentdrived -- native_vm_lifecycle --ignored'
+```
+
 ## 启动配置
 
-每次启动 Sandbox 时，AgentDrive 检查宿主机已经加载的内核模块：存在 `kvm_pvm` 时使用 PVM，否则在存在 `kvm` 时使用 KVM。宿主机需要预先启用对应模块；程序不会安装宿主机内核或重新启动电脑。
+在 Linux 上启动 Sandbox 时，AgentDrive 检查宿主机已经加载的内核模块：存在 `kvm_pvm` 时使用 PVM，否则在存在 `kvm` 时使用 KVM。宿主机需要预先启用对应模块；程序不会安装宿主机内核或重新启动电脑。
 
 内核选择使用配置中 `kernel` 所在目录的 `vmlinux-bm`（KVM）或 `vmlinux-pvm`（PVM）。KVM 兼容旧配置中的内核文件；PVM 必须提供 `vmlinux-pvm`，缺少文件时启动会返回明确错误。内核目录应当提供与 worker 兼容的两个版本。构建脚本自动复制输入内核同目录的 `vmlinux-pvm`，也可以使用第三个参数指定 PVM 内核文件。
 
 已有 Sandbox 保留系统盘、模板版本、资源和助手数据。启动时按照模板 ID 查找当前部署配置中的内核位置，再根据宿主机模式选择内核；已保存的 `template.json` 中的内核路径不会限制模式切换。已经移除的模板使用保存路径所在目录查找内核。运行中的 Sandbox 在下次启动时应用变化。实际使用的内核记录在实例 `vm.json` 的 `payload.kernel` 和服务日志中。
 
-创建配置文件，全部路径使用绝对路径：
+以下是 Linux 配置示例，全部路径使用绝对路径：
 
 ```json
 {
@@ -115,7 +145,7 @@ CSGClaw 模板通过 `sandbox/templates/build-assistant-image.sh` 在本地构�
 }
 ```
 
-准备外网接口，参数使用运行 agentdrived 的用户 UID：
+Linux 主机使用以下命令准备外网接口，参数为运行 agentdrived 的用户 UID：
 
 ```bash
 sudo bash sandbox/templates/prepare-network.sh "$(id -u)"
@@ -125,7 +155,7 @@ sudo bash sandbox/templates/prepare-network.sh "$(id -u)"
 
 转发规则允许实例访问公网及接收响应，阻止访问宿主机、私有网络和其他实例。主机重新启动后需要重新运行准备脚本，或者将脚本配置为 systemd 启动服务。新建实例使用当前模板；已有系统磁盘需要在停止状态下更新所需程序和配置。
 
-`mount_root` 必须位于 AgentDrive 配置的 `mount_roots` 内。运行用户需要访问 `/dev/kvm` 与 `/dev/fuse`。
+`mount_root` 必须位于 AgentDrive 配置的 `mount_roots` 内。Linux 运行用户需要访问对应的虚拟化设备与 `/dev/fuse`。
 
 文件共享和助手会使用较多文件句柄。通过 systemd 运行时，在服务的 `[Service]` 中设置 `LimitNOFILE=65536`；通过终端启动时，执行 `ulimit -n 65536`。worker 继承该限制。上限过低会导致 `Too many open files`，影响桌面和 MCP 连接。
 
@@ -151,7 +181,7 @@ python3 tests/sandbox/desktop_probe.py \
 
 ## 当前支持范围
 
-已接入本地分支创建、桌面访问、文件共享、停止与重新启动。远端分支需要已经取得本机写入权限。实例通过 vsock 连接宿主机，通过独立 TAP 网卡和 NAT 访问外网。Ubuntu 模板包含 Chromium 浏览器。宿主机 MCP 客户端通过 `mcp-proxy.py` 连接内部 vsock 端口 7000。用户接管输入控制和跨主机迁移尚未提供。
+已接入本地分支创建、桌面访问、文件共享、停止与重新启动。远端分支需要已经取得本机写入权限。实例通过 vsock 连接宿主机，通过配置的 IPv4 网络访问外网。Ubuntu 模板包含 Chromium 浏览器。宿主机 MCP 客户端通过 `mcp-proxy.py` 连接内部 vsock 端口 7000。用户接管输入控制和跨主机迁移尚未提供。
 
 实例状态保存在各实例目录，操作执行期间由 agentdrived 管理。当前创建请求等待启动结果返回。Ubuntu 图形应用中尚未保存的编辑内容需要用户保存后再停止实例。
 
@@ -210,9 +240,11 @@ python3 -m unittest discover -s tests/sandbox -p 'test_*.py'
 
 启动页面展示四个步骤：准备分支目录、准备 Ubuntu 系统磁盘、启动 Ubuntu 实例、等待桌面启动。就绪检查只确认 GNOME 会话、窗口管理器、VNC 和 noVNC 服务以及 `/workspace` 挂载。启动期间跳过浏览器、字体和 MCP 软件检查，也不执行截图或预先打开 Chromium。桌面辅助功能在模板中默认启用，Playwright 连接时按需打开共用的 Chromium。软件功能通过模板验证脚本单独测试。
 
-启动 Sandbox 时，已有分支挂载处于 `recovery_required` 或 `suspended` 状态会自动尝试恢复，继续使用原目录和持久化配置。恢复流程检查挂载所属用户、分支版本及本机目录状态；存在未完成的分支操作时，需要先在挂载管理中处理该操作。挂载失败会显示目录和具体原因，页面提供“恢复挂载”按钮，处理问题后点击即可重新恢复并继续启动 Ubuntu。无法确认本机挂载身份时保留 `recovery_required` 状态。
+启动 Sandbox 时，已有分支挂载处于 `recovery_required` 或 `suspended` 状态会自动尝试恢复，继续使用原目录和持久化配置。首次挂载失败后，“恢复挂载”会继续该 Sandbox 原有的挂载请求，并使用已选模板。删除 Sandbox 会取消它尚未完成的首次挂载请求。
 
-Linux 使用挂载 ID 和 generation 生成 S3 bucket 别名。恢复时会核对挂载目录、文件系统类型 `fuse.geesefs` 和别名。切换桌面分支保留虚拟机的独立挂载目录。
+恢复流程检查挂载所属用户、分支版本及本机目录状态；存在未完成的分支操作时，需要先在挂载管理中处理该操作。挂载失败会显示目录和具体原因，页面提供“恢复挂载”按钮，处理问题后点击即可重新恢复并继续启动 Ubuntu。无法确认本机挂载身份时保留 `recovery_required` 状态。
+
+Linux 和 macOS 使用挂载 ID 和 generation 生成 S3 bucket 别名。恢复时会核对目录、文件系统类型和别名。macOS 使用该别名作为 NFS 导出路径，并通过当前用户专用的 Unix socket 检查 rclone。切换桌面分支保留虚拟机的独立挂载目录。
 
 
 ## Ubuntu GNOME 与 CSGClaw
@@ -253,3 +285,13 @@ Web UI 使用 `csgclaw.WORKSPACE_ID.BRANCH_ID.localhost:AGENTDRIVE_PORT` 地址�
 AgentDrive 通过实例专用 vsock 端口 18081 转发到配置的代理。Ubuntu 中的代理入口为 `127.0.0.1:18081`；CSGClaw 继承 `HTTP_PROXY`、`HTTPS_PROXY`，Chromium 使用 `--proxy-server`。本地 CSGClaw、MCP 和 CDP 连接保持使用回环地址。代理设置存放在宿主机 `proxy-settings/BRANCH_ID.json`，该目录不共享给 Ubuntu。停止沙盒会终止对应的代理转发任务。
 
 删除沙盒保留 `/workspace` 分支文件、助手状态和代理设置；同一分支重新创建带助手的沙盒后可继续使用。助手状态包含模型凭据及聊天内容，管理这些数据时应与本机账号数据采用相同的访问权限。
+
+### Apple Silicon 离线桌面包
+
+在 Apple Silicon Mac 上使用 `build-assistant-image.sh` 构建模板。默认读取 `target/ubuntu-csgclaw`，其他目录可以通过 `CSGCLAW_TEMPLATE_DIR` 指定。模板目录下的 `kernel-source/` 可存放配套内核的构建配置、源码信息和许可证，打包时会一并复制。
+
+```sh
+make -j8 package-macos-csgclaw
+```
+
+生成的 `AgentDrive-<version>-macos-arm64-csgclaw.zip` 包含 Ubuntu Desktop + CSGClaw 系统盘、匹配的内核、noVNC 和宿主机网络库。首次打开 App 会校验模板，解压到当前用户的 Drive 数据目录，并配置沙盒。后续启动复用已解压的模板。显式设置的 `AGENTDRIVE_SANDBOX_CONFIG` 或数据目录中的 `sandbox.json` 优先。
