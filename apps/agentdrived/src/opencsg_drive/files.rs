@@ -67,7 +67,7 @@ impl File {
             return Err(invalid());
         }
         let target = self.connection.target(http)?;
-        let info = target.info(true).await?;
+        let info = target.info().await?;
         let access = self.permission(&info)?;
         Ok((target.store(&info, &self.bucket)?, key, access))
     }
