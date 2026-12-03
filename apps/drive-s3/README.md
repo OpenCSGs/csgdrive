@@ -1,6 +1,21 @@
 # Drive S3
 
-The local `agentdrived` process serves a path-style S3 API alongside its dashboard and MCP tools. Linux and Windows mount branches with rclone mount. macOS uses rclone nfsmount. Local Sandbox guests access the host branch mount through virtio-fs. A signed S3 client can use this API directly.
+The local `agentdrived` process serves a path-style S3 API alongside its dashboard and MCP tools. Linux mounts branches with `rclone mount2`, Windows with `rclone mount` and WinFsp, and macOS with `rclone nfsmount`. Local Sandbox guests access the host branch mount through virtio-fs. A signed S3 client can use this API directly.
+
+## Share a branch with a Linux CSI mount
+
+For the Veloxpack rclone CSI driver, add these volume attributes to the existing S3 configuration. The Linux desktop uses the same mount settings.
+
+```yaml
+mount_type: "mount2"
+dir_cache_time: "250ms"
+attr_timeout: "250ms"
+vfs_cache_mode: "writes"
+vfs_write_back: "0s"
+poll_interval: "0s"
+```
+
+The driver reads these values when publishing a volume. For an existing volume, update the parameters supplied at publish time and remount it. Values in the volume context take precedence over values in the mount Secret.
 
 ## Connect an external S3 client
 

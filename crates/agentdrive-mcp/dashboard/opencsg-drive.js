@@ -134,7 +134,7 @@ function mountCommand() {
   const infoUrl = new URL(view.iam + '/opencsg/v1/getinfo');
   infoUrl.searchParams.set('user_id', view.user_id);
   const remote = literal(rclonePath), endpoint = literal(view.s3);
-  const options = '--s3-provider Other --s3-env-auth --s3-force-path-style --s3-no-check-bucket --s3-directory-markers --s3-region us-east-1 --vfs-cache-mode writes --vfs-write-back 0s --dir-cache-time 1s' + (readOnly ? ' --read-only' : '');
+  const options = '--s3-provider Other --s3-env-auth --s3-force-path-style --s3-no-check-bucket --s3-directory-markers --s3-region us-east-1 --vfs-cache-mode writes --vfs-write-back 0s --poll-interval 0s' + (readOnly ? ' --read-only' : '');
   if (windows) return [
     '& {',
     "  $ErrorActionPreference = 'Stop'",
@@ -154,7 +154,7 @@ function mountCommand() {
     '  try {',
     '    $env:RCLONE_S3_ACCESS_KEY_ID = $keys.access_key_id',
     '    $env:RCLONE_S3_SECRET_ACCESS_KEY = $keys.secret_access_key',
-    '    & $rclonePath mount (' + remote + ') $mountDir --config NUL --s3-endpoint (' + endpoint + ') ' + options,
+    '    & $rclonePath mount (' + remote + ') $mountDir --config NUL --dir-cache-time 250ms --attr-timeout 0s --s3-endpoint (' + endpoint + ') ' + options,
     '  } finally {',
     '    $env:RCLONE_S3_ACCESS_KEY_ID = $previousKey',
     '    $env:RCLONE_S3_SECRET_ACCESS_KEY = $previousSecret',
@@ -169,8 +169,8 @@ function mountCommand() {
     '  export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY','  unset keys AWS_SESSION_TOKEN',
     '  mount_dir="$HOME/mnt"/'+quote(view.bucket),'  mkdir -p "$mount_dir"',
     '  case "$(uname -s)" in',
-    '    Darwin) set -- nfsmount --addr 127.0.0.1:0 -o locallocks'+(readOnly?' -o ro':'')+' ;;',
-    '    Linux) set -- mount ;;',
+    '    Darwin) set -- nfsmount --addr 127.0.0.1:0 -o locallocks -o actimeo=1 -o nonegnamecache --dir-cache-time 1s'+(readOnly?' -o ro':'')+' ;;',
+    '    Linux) set -- mount2 --dir-cache-time 250ms --attr-timeout 250ms ;;',
     '    *) echo "Supported platforms: macOS and Linux" >&2; exit 1 ;;',
     '  esac',
     '  rclone "$@" '+remote+' "$mount_dir" --config /dev/null --s3-endpoint '+endpoint+' '+options,
