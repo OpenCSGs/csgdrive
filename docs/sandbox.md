@@ -88,6 +88,8 @@ sandbox/templates/build-image.sh /absolute/path/template /absolute/path/vmlinux
 
 CSGClaw 模板通过 `sandbox/templates/build-assistant-image.sh` 在本地构建的 `agentdrive-ubuntu:local` 上增加助手。先完成桌面模板构建，再执行助手构建脚本。更新部署时切换模板路径和版本；已有实例保留原系统磁盘，新建实例使用新模板。替换 worker 后需要重启服务及实例。
 
+使用支持 `serve --shared-drive-fd` 的 CSGClaw 构建模板时，可以在客户机的 `/etc/agentdrive-runtime.json` 中设置 `"shared_drive": true`。能够打开这个分支助手的成员可以从助手窗口访问沙盒内已登录账号的云盘。每个沙盒通过独立的 Unix socket 连接助手。
+
 ### macOS 构建与配置
 
 安装 Xcode Command Line Tools 和 Rust。使用 Docker Desktop 构建模板，使用 Homebrew 安装用户态 IPv4 网络需要的库。以下命令在仓库根目录执行。
