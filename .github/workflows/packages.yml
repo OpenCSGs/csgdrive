@@ -55,15 +55,15 @@ jobs:
         run: |
           npm ci --prefix tests/dashboard
           if [[ "$RUNNER_OS" == macOS ]]; then
-            ditto -x -k target/dist/AgentDrive-*.zip "$RUNNER_TEMP/desktop"
-            node tests/dashboard/desktop-smoke.cjs "$RUNNER_TEMP/desktop/AgentDrive.app/Contents/MacOS/AgentDrive"
+            ditto -x -k target/dist/rubber-*.zip "$RUNNER_TEMP/desktop"
+            node tests/dashboard/desktop-smoke.cjs "$RUNNER_TEMP/desktop/rubber.app/Contents/MacOS/rubber"
           else
             sudo apt-get update
-            sudo apt-get install -y ./target/dist/AgentDrive-*.deb xvfb
+            sudo apt-get install -y ./target/dist/rubber-*.deb xvfb
             xvfb-run -a node tests/dashboard/desktop-smoke.cjs /usr/bin/agentdrive-desktop
           fi
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && hashFiles('target/dist/AgentDrive-*') != '' }}
+        if: ${{ !cancelled() && hashFiles('target/dist/rubber-*') != '' }}
         with:
           name: agentdrive-${{ matrix.platform }}-${{ runner.arch }}
           path: target/dist/*
@@ -90,7 +90,7 @@ jobs:
       - name: Install and open the Windows app
         shell: pwsh
         run: |
-          $setup = Get-Item target/dist/AgentDrive-*-windows-x64-setup.exe
+          $setup = Get-Item target/dist/rubber-*-windows-x64-setup.exe
           $expected = ((Get-Content "$($setup.FullName).sha256") -split ' ')[0]
           if ((Get-FileHash $setup).Hash -ne $expected) { throw 'Installer checksum mismatch' }
           $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
@@ -98,7 +98,7 @@ jobs:
           $app = "$env:LOCALAPPDATA/Programs/AgentDrive/app"
           $dependency = Get-Content build/winfsp.json -Raw | ConvertFrom-Json
           if ((Get-FileHash "$app/resources/backend/drivers/winfsp.msi").Hash -ne $dependency.sha256) { throw 'Bundled WinFsp checksum mismatch' }
-          $shortcut = "$env:APPDATA/Microsoft/Windows/Start Menu/Programs/AgentDrive/Install WinFsp.lnk"
+          $shortcut = "$env:APPDATA/Microsoft/Windows/Start Menu/Programs/rubber/Install WinFsp.lnk"
           $helper = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
           if ($helper -ne (Get-Item "$app/resources/backend/drivers/Install WinFsp.exe").FullName) { throw 'Incorrect WinFsp retry shortcut' }
           $logs = "$env:LOCALAPPDATA/AgentDrive/logs/winfsp"
@@ -123,9 +123,9 @@ jobs:
           }
           npm ci --prefix tests/dashboard
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node tests/dashboard/desktop-smoke.cjs "$app/AgentDrive.exe"
+          node tests/dashboard/desktop-smoke.cjs "$app/rubber.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: agentdrive-windows-x64
-          path: target/dist/AgentDrive-*-windows-x64-setup.exe*
+          path: target/dist/rubber-*-windows-x64-setup.exe*
           if-no-files-found: error

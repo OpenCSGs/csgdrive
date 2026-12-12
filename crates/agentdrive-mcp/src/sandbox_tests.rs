@@ -307,6 +307,34 @@ async fn sandbox_initial_mount_failure_reports_the_operation_error() {
 }
 
 #[tokio::test]
+async fn existing_sandbox_can_resume_with_its_retired_template_id() {
+    let f = fixture().await;
+    let retired = default_sandbox_template();
+    assert!(
+        f.sandbox
+            .create_with_template(&f.owner, f.workspace, f.branch, Some(retired.clone()))
+            .await
+            .is_err()
+    );
+    let existing = f
+        .sandbox
+        .create(&f.owner, f.workspace, f.branch)
+        .await
+        .unwrap();
+    assert_eq!(existing.template_id, retired);
+    f.sandbox
+        .stop(&f.owner, f.workspace, f.branch)
+        .await
+        .unwrap();
+    let resumed = f
+        .sandbox
+        .create_with_template(&f.owner, f.workspace, f.branch, Some(retired))
+        .await
+        .unwrap();
+    assert!(matches!(resumed.state, SandboxState::Ready));
+}
+
+#[tokio::test]
 async fn sandbox_retries_its_initial_mount_with_the_selected_template() {
     let f = fixture().await;
     let template = "ubuntu-csgclaw";

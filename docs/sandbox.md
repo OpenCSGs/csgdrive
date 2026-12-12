@@ -126,6 +126,8 @@ AGENTDRIVE_TEST_SANDBOX_CONFIG=/absolute/path/runtime.json \
 
 已有 Sandbox 保留系统盘、模板版本、资源和助手数据。启动时按照模板 ID 查找当前部署配置中的内核位置，再根据宿主机模式选择内核；已保存的 `template.json` 中的内核路径不会限制模式切换。已经移除的模板使用保存路径所在目录查找内核。运行中的 Sandbox 在下次启动时应用变化。实际使用的内核记录在实例 `vm.json` 的 `payload.kernel` 和服务日志中。
 
+配置了 `templates` 列表时，新沙盒可以使用列表中的模板和在 rubber 中创建的自定义模板。列表中的第一项是默认模板。仅配置顶层 `image` 和 `kernel` 的旧部署仍可使用原有镜像。
+
 以下是 Linux 配置示例，全部路径使用绝对路径：
 
 ```json
@@ -246,7 +248,6 @@ python3 -m unittest discover -s tests/sandbox -p 'test_*.py'
 
 Linux 和 macOS 使用挂载 ID 和 generation 生成 S3 bucket 别名。恢复时会核对目录、文件系统类型和别名。macOS 使用该别名作为 NFS 导出路径，并通过当前用户专用的 Unix socket 检查 rclone。切换桌面分支保留虚拟机的独立挂载目录。
 
-
 ## Ubuntu GNOME 与 CSGClaw
 
 `ubuntu-csgclaw` 模板在现有 GNOME 镜像中预装 CSGClaw v0.10.0 完整发布包，包括 Web UI 与 Agent 执行程序。发布包 SHA-256 在构建脚本中校验，模型凭据不写入模板。需要已经构建的 `agentdrive-ubuntu:local` 基础镜像：
@@ -294,4 +295,8 @@ AgentDrive 通过实例专用 vsock 端口 18081 转发到配置的代理。Ubun
 make -j8 package-macos-csgclaw
 ```
 
-生成的 `AgentDrive-<version>-macos-arm64-csgclaw.zip` 包含 Ubuntu Desktop + CSGClaw 系统盘、匹配的内核、noVNC 和宿主机网络库。首次打开 App 会校验模板，解压到当前用户的 Drive 数据目录，并配置沙盒。后续启动复用已解压的模板。显式设置的 `AGENTDRIVE_SANDBOX_CONFIG` 或数据目录中的 `sandbox.json` 优先。
+生成的 `rubber-<version>-macos-arm64-csgclaw.zip` 包含 Ubuntu Desktop + CSGClaw 系统盘、匹配的内核、noVNC 和宿主机网络库。首次打开 App 会校验模板，解压到当前用户的 Drive 数据目录，并配置沙盒。后续启动复用已解压的模板。显式设置的 `AGENTDRIVE_SANDBOX_CONFIG` 或数据目录中的 `sandbox.json` 优先。
+
+### 在桌面应用中创建模板
+
+在 rubber 的「沙盒 → 模板内容」中选择 CSGClaw 基础模板，点击「从此模板创建」。输入名称、CPU 核数和内存容量（GiB），选择 GitHub Release 或本地 Linux 二进制。发布包会按沙盒架构筛选并验证 SHA-256。本地构建可同时选择配套的 `csgclaw-cli`。应用在独立系统盘上启动助手，验证成功后即可使用新模板创建沙盒。

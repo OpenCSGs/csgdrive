@@ -1,14 +1,14 @@
-# AgentDrive
+# rubber
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 **Share the files. Pick up the work.**
 
-AgentDrive gives people and agents a persistent project space. Agents read source material, write documents and edit code in a local directory. Their work can be saved remotely so an agent on another machine can continue. Branches keep parallel tasks separate, and versions record how the results evolve.
+rubber gives people and agents a persistent project space. Agents read source material, write documents and edit code in a local directory. Their work can be saved remotely so an agent on another machine can continue. Branches keep parallel tasks separate, and versions record how the results evolve.
 
 Keep using your preferred agent, editor and terminal. MCP lets agents manage saving, synchronization, branches and handoffs. People can open the **Archive** to read documents and preview images in each branch. On a configured Linux or macOS host, each branch can also have an Ubuntu desktop Sandbox with a shared browser and an optional CSGClaw assistant.
 
-> Development preview; the first formal release has not shipped. AgentDrive is the current product name.
+> Development preview; the first formal release has not shipped. rubber is the current product name.
 
 ![Archive: browse a branch and read its handoff document](docs/images/archive.png)
 
@@ -16,7 +16,7 @@ Keep using your preferred agent, editor and terminal. MCP lets agents manage sav
 
 ## Keep the project moving
 
-| When you need to… | AgentDrive helps you… |
+| When you need to… | rubber helps you… |
 | --- | --- |
 | Work locally and save remotely | Use ordinary file tools, keep local work, and synchronize results through configured S3 / RustFS, Scion, or OpenCSG Codes storage. |
 | Hand work to an agent elsewhere | Save the brief, input files, results and next steps together; pull them on the receiving machine. |
@@ -28,21 +28,21 @@ Keep using your preferred agent, editor and terminal. MCP lets agents manage sav
 
 ### 1. Connect a local project and start working
 
-Follow [installation and startup](docs/installation.md), then connect AgentDrive to an MCP-capable agent client. An existing local directory can be imported and mounted back at the same path. Pause writes before converting it, and restart the agent after conversion.
+Follow [installation and startup](docs/installation.md), then connect rubber to an MCP-capable agent client. An existing local directory can be imported and mounted back at the same path. Pause writes before converting it, and restart the agent after conversion.
 
-To start an empty project in the dashboard, click **Create Workspace** in the left sidebar and enter a name. AgentDrive creates the workspace and its default `main` branch, then opens the Archive. From there, use Mount Management to attach a local directory or create a branch Sandbox.
+To start an empty project in the dashboard, click **Create Workspace** in the left sidebar and enter a name. rubber creates the workspace and its default `main` branch, then opens the Archive. From there, use Mount Management to attach a local directory or create a branch Sandbox.
 
 ![Create a workspace from the sidebar](docs/images/workspace-create.png)
 
 Ask your agent:
 
-> Connect this project to AgentDrive. Keep its existing files, create a branch for this task, and tell me the working directory and branch name.
+> Connect this project to rubber. Keep its existing files, create a branch for this task, and tell me the working directory and branch name.
 
 The agent creates, mounts or adopts a workspace through MCP, then continues using its normal file tools. Changes are automatically saved. Ask it to save a named version when you reach a meaningful milestone.
 
 ### 2. Synchronize local results to remote storage
 
-When creating a workspace, choose local storage, S3-compatible storage (including OSS and RustFS), Scion, or OpenCSG Codes. For an XNet-enabled Codes repository, select XNet to use its large-file rules. **Settings → Storage** shows the destination fixed at creation. Collaborating sandboxes connect to the same AgentDrive service. SQLite stores workspace and branch metadata. The selected backend stores file contents. [Connection guide](docs/configuration.md)
+When creating a workspace, choose local storage, S3-compatible storage (including OSS and RustFS), Scion, or OpenCSG Codes. For an XNet-enabled Codes repository, select XNet to use its large-file rules. **Settings → Storage** shows the destination fixed at creation. Collaborating sandboxes connect to the same rubber service. SQLite stores workspace and branch metadata. The selected backend stores file contents. [Connection guide](docs/configuration.md)
 
 > Save this branch remotely. After remote publication is confirmed, report the workspace ID, branch, version and handoff document path.
 
@@ -82,10 +82,9 @@ Use **Branch Management** (`/branches`) to create a branch from current local wo
 
 With the [Sandbox runtime configured](docs/sandbox.md), open **Sandboxes** (`/sandboxes`) or the **Sandbox** button beside a branch. Select a writable local branch and a template, then create and start the instance. The catalog lists only the current workspace’s instances, with state and branch-name filters. Templates are shared by all workspaces; the running-instance limit applies to the whole host.
 
-- **Ubuntu Desktop** includes GNOME, Chromium, Chinese and emoji fonts, a terminal, file manager and image viewer.
-- **Ubuntu Desktop + CSGClaw** adds the CSGClaw Web UI and Agent. **Open Assistant** opens the Web UI directly through AgentDrive; VNC login is unnecessary. Configure the model account in CSGClaw, then chat to operate files and the browser.
+- **Ubuntu Desktop + CSGClaw** includes GNOME, Chromium, a file manager and the CSGClaw assistant. **Open Assistant** opens the Web UI directly through rubber; VNC login is unnecessary. Configure the model account in CSGClaw, then chat to operate files and the browser.
 - The selected branch is mounted at `/workspace`. Browser downloads go to `/workspace/Downloads`. Each instance stays attached to its original branch.
-- **Details & MCP** shows startup progress, proxy settings and one copyable MCP configuration. computer-use-linux and Playwright MCP share the Chromium shown in the desktop. This Sandbox connection provides desktop and browser tools; the AgentDrive MCP below manages project data.
+- **Details & MCP** shows startup progress, proxy settings and one copyable MCP configuration. computer-use-linux and Playwright MCP share the Chromium shown in the desktop. This Sandbox connection provides desktop and browser tools; the rubber MCP below manages project data.
 - Stop an instance to release its running resources and keep its system disk. Delete a stopped instance to remove that disk while retaining branch files and version history. Updating a template applies to newly created instances.
 
 ![Sandboxes: branch instances, desktop and assistant controls](docs/images/sandboxes.png)
@@ -114,7 +113,7 @@ For a client that supports stdio MCP, add this configuration and replace the exa
 }
 ```
 
-Keep the AgentDrive service running. Agents can discover tool schemas and manage workspaces, branches, saves, synchronization and handoffs. Streamable HTTP clients can connect to `http://127.0.0.1:7421/mcp` without a token. CLI commands support terminal workflows and scripts. [Agent integrations](docs/integrations.md) · [MCP tools](docs/mcp.md) · [CLI](docs/cli.md)
+Keep the rubber service running. Agents can discover tool schemas and manage workspaces, branches, saves, synchronization and handoffs. Streamable HTTP clients can connect to `http://127.0.0.1:7421/mcp` without a token. CLI commands support terminal workflows and scripts. [Agent integrations](docs/integrations.md) · [MCP tools](docs/mcp.md) · [CLI](docs/cli.md)
 
 Use `branch_switch` to mount the selected branch at the current project path.
 
@@ -126,4 +125,4 @@ Build from source on Linux, macOS or Windows. macOS uses rclone and the built-in
 - [Operations and recovery](docs/operations.md): publication confirmation, handoffs, merging and recovery.
 - [Documentation index](docs/README.md): complete usage references and developer documentation.
 
-AgentDrive is licensed under Apache-2.0. Included components retain their licenses, including rclone (MIT) and the CubeSandbox-derived hypervisor under `sandbox/hypervisor`. Template software has its own license terms and source records.
+rubber is licensed under Apache-2.0. Included components retain their licenses, including rclone (MIT) and the CubeSandbox-derived hypervisor under `sandbox/hypervisor`. Template software has its own license terms and source records.

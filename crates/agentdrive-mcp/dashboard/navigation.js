@@ -8,10 +8,7 @@ export function createNavigation({element, $, navigate, deleteWorkspace}) {
     ['branches-nav', '/branches', '分支管理'],
     ['sandboxes-nav', '/sandboxes', '沙盒'],
   ];
-  const globalPages = [
-    ['opencsg-drive-nav', '/opencsg-drive', 'OpenCSG Drive'],
-    ['settings-nav', '/settings', '设置'],
-  ];
+  const allPages = [...pages, ['settings-nav', '/settings', '设置']];
   let workspaces = [], selected = null, listKey = '';
   let activePath = '';
   const compact = window.matchMedia('(max-width: 900px)');
@@ -50,10 +47,10 @@ export function createNavigation({element, $, navigate, deleteWorkspace}) {
     $('workspace-list-empty').textContent = workspaces.length ? '没有匹配的工作区' : '暂无工作区';
   }
   $('workspace-search').addEventListener('input', filter);
-  function follow(event, url, collapseSidebar = true) {
+  function follow(event, url) {
     if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return false;
     event.preventDefault();
-    if (compact.matches && collapseSidebar) setCollapsed(true);
+    if (compact.matches) setCollapsed(true);
     history.pushState(null, '', url.pathname + url.search);
     navigate();
     return true;
@@ -70,16 +67,13 @@ export function createNavigation({element, $, navigate, deleteWorkspace}) {
     if (branch) url.searchParams.set('branch', branch);
     follow(event, url);
   });
-  for (const [id, path] of globalPages) $(id).addEventListener('click', event => {
-    follow(event, new URL($(id).href), path !== '/opencsg-drive');
-  });
+  $('settings-nav').addEventListener('click', event => follow(event, new URL($('settings-nav').href)));
   $('brand-link').addEventListener('click', event => follow(event, new URL('/archive', location.origin)));
 
   function page() {
     const settings = location.pathname === '/settings';
     $('app').classList.toggle('settings-view', settings);
     $('workspace-menu').hidden = settings;
-    const allPages = [...pages, ...globalPages];
     const active = allPages.find(([,path]) => path === location.pathname) || pages[0];
     for (const [id, path] of allPages) {
       const current = path === location.pathname || (location.pathname === '/' && path === '/archive');
@@ -89,7 +83,7 @@ export function createNavigation({element, $, navigate, deleteWorkspace}) {
     $('page-name').textContent = active[2];
     if (activePath !== location.pathname) { activePath = location.pathname; revealCurrentPage(); }
     $('global-page-name').textContent = active[2];
-    document.title = `AgentDrive · ${active[2]}`;
+    document.title = `rubber · ${active[2]}`;
   }
   function update(items) {
     workspaces = items;
@@ -106,13 +100,7 @@ export function createNavigation({element, $, navigate, deleteWorkspace}) {
       const query = requested === selected?.id ? '?workspace=' + encodeURIComponent(requested) : '';
       if (query !== url.search) history.replaceState(null, '', '/settings' + query);
     }
-    for (const [id, path] of globalPages) {
-      const target = new URL(path, location.origin);
-      if (selected) target.searchParams.set('workspace', selected.id);
-      const branch = url.searchParams.get('branch');
-      if (path === '/opencsg-drive' && branch) target.searchParams.set('branch', branch);
-      $(id).href = target.pathname + target.search;
-    }
+    $('settings-nav').href = selected ? '/settings?workspace=' + encodeURIComponent(selected.id) : '/settings';
     const key = JSON.stringify(items.map(value => [value.id,value.name]));
     if (key !== listKey) {
       const focused = document.activeElement?.dataset.workspace, scroll = $('workspace-list').scrollTop;

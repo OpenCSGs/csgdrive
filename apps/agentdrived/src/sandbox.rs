@@ -187,7 +187,7 @@ impl SandboxRuntime for NativeSandbox {
     }
     async fn templates(&self) -> Result<Vec<SandboxTemplate>> {
         let mut result = Vec::new();
-        for template in self.config.configured_templates() {
+        for template in self.available_templates()? {
             result.push(template.describe(&self.config).await?);
         }
         Ok(result)
@@ -541,7 +541,11 @@ impl SandboxRuntime for NativeSandbox {
                     self.config.novnc_dir.clone(),
                 ];
                 protected.extend(self.config.mcp_proxy.clone());
-                for template in self.config.configured_templates() {
+                for template in self
+                    .available_templates()?
+                    .into_iter()
+                    .chain(self.config.legacy_desktop_template())
+                {
                     protected.extend([
                         template.kernel.with_file_name("vmlinux-bm"),
                         template.kernel.with_file_name("vmlinux-pvm"),
@@ -760,6 +764,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn published_templates_are_available_without_restarting_the_runtime() {
+        let root = tempfile::tempdir().unwrap();
+        let runtime = deletion_runtime(root.path());
+        let mut custom = runtime.config.configured_templates().remove(0);
+        custom.id = "custom-example".into();
+        custom.vcpus = 2;
+        custom.memory_gib = 3;
+        let catalog = runtime.config.directory.join("custom-templates");
+        let pending = catalog.join(".prepare-test");
+        std::fs::create_dir_all(&pending).unwrap();
+        std::fs::write(&custom.image, "guest").unwrap();
+        std::fs::write(
+            pending.join("template.json"),
+            serde_json::to_vec(&custom).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(runtime.templates().await.unwrap().len(), 1);
+        std::fs::rename(pending, catalog.join(&custom.id)).unwrap();
+        let available = runtime.templates().await.unwrap();
+        assert_eq!(available.len(), 2);
+        let selected = runtime
+            .resolve_template("new", Some(&custom.id))
+            .await
+            .unwrap();
+        assert_eq!((selected.vcpus, selected.memory_gib), (2, 3));
+    }
+
+    #[tokio::test]
     async fn template_selection_preserves_existing_version_and_legacy_disks() {
         let root = tempfile::tempdir().unwrap();
         let mut runtime = deletion_runtime(root.path());
@@ -777,7 +809,21 @@ mod tests {
             memory_gib: 8,
             disk_gib: 16,
         });
+        let catalog = runtime.templates().await.unwrap();
+        assert_eq!(catalog.len(), 1);
+        assert_eq!(catalog[0].id, "ubuntu-csgclaw");
+        assert_eq!(runtime.template().await.unwrap().unwrap().id, catalog[0].id);
         let branch = BranchId::new().to_string();
+        assert_eq!(
+            runtime.resolve_template(&branch, None).await.unwrap().id,
+            catalog[0].id
+        );
+        assert!(
+            runtime
+                .resolve_template(&branch, Some("ubuntu-desktop"))
+                .await
+                .is_err()
+        );
         let selected = runtime
             .resolve_template(&branch, Some("ubuntu-csgclaw"))
             .await

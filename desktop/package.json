@@ -1,8 +1,8 @@
 {
   "name": "agentdrive-desktop",
-  "productName": "AgentDrive",
+  "productName": "rubber",
   "version": "0.1.0",
-  "description": "AgentDrive workspace desktop application",
+  "description": "rubber workspace desktop application",
   "author": "OpenCSG",
   "homepage": "https://github.com/OpenCSGs/csgdrive",
   "license": "Apache-2.0",
