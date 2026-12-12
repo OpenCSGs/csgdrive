@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import pwd
 import shutil
-import socket
 import subprocess
 import tempfile
 import time
@@ -16,6 +15,8 @@ ORIGIN = 'http://csgclaw.00000000-0000-4000-8000-000000000001.00000000-0000-4000
 
 
 def install():
+    for name in ('assistant-service.py', 'guest-helper.py'):
+        shutil.copyfile(PAYLOAD / name, Path('/usr/local/bin') / name)
     if (PAYLOAD / 'release.tar.gz').exists():
         # Only the verified official Linux release is supplied as an archive.
         shutil.rmtree(BIN.parent)
@@ -29,7 +30,7 @@ def install():
 
 def check():
     user = pwd.getpwnam('user')
-    with tempfile.TemporaryDirectory(dir='/run') as home, socket.socket(socket.AF_UNIX) as listener:
+    with tempfile.TemporaryDirectory(dir='/run') as home:
         os.chown(home, user.pw_uid, user.pw_gid)
         options = dict(user=user.pw_uid, group=user.pw_gid, extra_groups=[], cwd=home,
                        env=dict(HOME=home, PATH=str(BIN) + ':' + os.defpath, LANG='C.UTF-8'))
@@ -41,21 +42,7 @@ def check():
         for p in (config, config / 'config.toml'):
             os.chown(p, user.pw_uid, user.pw_gid)
         command = [str(BIN / 'csgclaw'), '--endpoint', ORIGIN, 'serve', '--no-browser']
-        runtime_file = Path('/etc/agentdrive-runtime.json')
-        runtime = json.loads(runtime_file.read_text())
-        shared = False
-        if runtime.get('shared_drive'):
-            help_text = subprocess.run([BIN / 'csgclaw', 'serve', '--help'], capture_output=True, text=True, timeout=20, **options)
-            # Some builds hide the internal flag in help. Probe the parser directly.
-            if '--shared-drive-fd' in help_text.stdout or subprocess.run(
-                    [BIN / 'csgclaw', 'serve', '--shared-drive-fd', '3', '--help'],
-                    capture_output=True, timeout=20, **options).returncode == 0:
-                shared = True
-                listener.bind('/run/template-check.sock')
-                listener.listen()
-                command += ['--shared-drive-fd', str(listener.fileno())]
-        process = subprocess.Popen(command, pass_fds=(listener.fileno(),) if shared else (),
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)
+        process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)
         try:
             for _ in range(120):
                 if process.poll() is not None:
@@ -68,21 +55,6 @@ def check():
                     time.sleep(0.25)
             else:
                 raise ValueError('CSGClaw 启动检查超时')
-            if shared:
-                from http.client import HTTPResponse
-                with socket.socket(socket.AF_UNIX) as client:
-                    client.settimeout(5)
-                    client.connect('/run/template-check.sock')
-                    client.sendall(('POST /api/v1/local/drive/personal HTTP/1.1\r\nHost: ' + ORIGIN[7:]
-                                    + '\r\nOrigin: ' + ORIGIN + '\r\nSec-Fetch-Site: same-origin\r\n'
-                                    + 'Content-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}').encode())
-                    response = HTTPResponse(client)
-                    response.begin()
-                    # An empty template has no Hub account. This response identifies the
-                    # account check reached after the shared listener accepted the request.
-                    body = response.read(8192)
-                    if response.status != 200 and not (response.status == 401 and b'drive_login_required' in body):
-                        raise ValueError('共享云盘接口检查失败 (HTTP %d)' % response.status)
         finally:
             process.terminate()
             try:
@@ -90,22 +62,18 @@ def check():
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
-        if runtime.get('shared_drive') and not shared:
-            runtime['shared_drive'] = False
-            runtime_file.write_text(json.dumps(runtime))
-        return dict(version=version.removeprefix('csgclaw version ').strip(), shared_drive=shared)
+        return version.removeprefix('csgclaw version ').strip()
 
 
 if __name__ == '__main__':
     try:
         install()
-        result = check()
+        result = dict(version=check())
         manifest = json.loads(Path('/opt/agentdrive-template.json').read_text())
         manifest.update(json.loads((PAYLOAD / 'metadata.json').read_text()))
         manifest.pop('csgclaw_commit', None)
         manifest['tools'] = [s for s in manifest['tools'] if not s.startswith(('CSGClaw ', '共享云盘入口', '云盘入口随'))]
         manifest['tools'].append('CSGClaw ' + result['version'])
-        manifest['tools'].append('共享云盘入口已验证' if result['shared_drive'] else '云盘入口随 CSGClaw 版本提供')
         Path('/opt/agentdrive-template.json').write_text(json.dumps(manifest, ensure_ascii=False))
         result['manifest'] = manifest
     except Exception as exc:

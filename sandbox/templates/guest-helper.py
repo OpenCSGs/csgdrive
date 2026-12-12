@@ -87,11 +87,6 @@ def connection(client, port):
     with client:
         try:
             if port == 7011 and RUNTIME.get('assistant') == 'csgclaw':
-                if RUNTIME.get('shared_drive'):
-                    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as upstream:
-                        upstream.connect('/run/agentdrive-assistant/http.sock')
-                        bridge(client, upstream)
-                    return
                 upstream = socket.create_connection(('127.0.0.1', 18080), timeout=10)
                 upstream.settimeout(None)
                 bridge(client, upstream)

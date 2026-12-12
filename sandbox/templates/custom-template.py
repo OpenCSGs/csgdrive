@@ -166,8 +166,9 @@ def create(config, req):
         inputs, output = staging / 'input', staging / 'output'
         inputs.mkdir()
         output.mkdir()
-        for file in ['prepare-template.py', 'prepare-template.sh']:
+        for file in ['prepare-template.py', 'prepare-template.sh', 'assistant-service.py']:
             shutil.copyfile(SCRIPTS / file, inputs / file)
+        shutil.copyfile(SCRIPTS.parent / 'guest-helper.py', inputs / 'guest-helper.py')
         metadata = dict(name=name, built_at=datetime.datetime.now(datetime.timezone.utc).isoformat())
         (inputs / 'metadata.json').write_text(json.dumps(metadata))
         if req['source'] == 'release':
@@ -185,7 +186,7 @@ def create(config, req):
         (output / 'ubuntu.template.json').write_text(json.dumps(result['manifest'], ensure_ascii=False))
         (output / 'template.json').write_text(json.dumps(template))
         output.rename(final)
-    return dict(id=template_id, version=result['version'], shared_drive=result['shared_drive'])
+    return dict(id=template_id, version=result['version'])
 
 
 if __name__ == '__main__':

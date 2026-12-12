@@ -93,7 +93,7 @@ export function openCustomTemplate({ element, base, saved }) {
       const result = await api.create(request);
       saved(result);
       building = false; submit.hidden = true; cancel.disabled = false; cancel.textContent = '完成';
-      status.textContent = '模板已创建。CSGClaw ' + result.version + (result.shared_drive ? '，共享云盘接口已验证。' : '，此模板未启用共享云盘。');
+      status.textContent = '模板已创建。CSGClaw ' + result.version + '。';
 
     } catch (error) {
       building = false;
