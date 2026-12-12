@@ -1,4 +1,5 @@
 import { createSandboxControl } from './sandbox.js';
+import { openCustomTemplate } from './custom-template.js';
 
 const labels = {ready:'运行中',creating:'准备中',starting:'启动中',stopping:'停止中',stopped:'已停止',error:'启动失败',idle:'尚未创建'};
 
@@ -172,7 +173,13 @@ export function createSandboxesPage({api, element, container}) {
       details.onclick = () => dialog.showModal();
       close.onclick = () => dialog.close();
       dialog.addEventListener('close', () => { if (details.isConnected && !template.hidden) details.focus(); });
-      const actions = element('div', 'sandbox-template-actions'); actions.append(details,use);
+      const actions = element('div', 'sandbox-template-actions'); actions.append(details);
+      if (window.rubberTemplates && value.capabilities?.includes('csgclaw')) {
+        const customize = element('button', 'secondary', '从此模板创建'); customize.type = 'button';
+        customize.onclick = () => openCustomTemplate({element, base: value, saved: () => load()});
+        actions.append(customize);
+      }
+      actions.append(use);
       card.append(overview,actions,dialog); template.append(card);
     }
   }

@@ -89,7 +89,7 @@ export function createNavigation({element, $, navigate, deleteWorkspace}) {
     $('page-name').textContent = active[2];
     if (activePath !== location.pathname) { activePath = location.pathname; revealCurrentPage(); }
     $('global-page-name').textContent = active[2];
-    document.title = `AgentDrive · ${active[2]}`;
+    document.title = `rubber · ${active[2]}`;
   }
   function update(items) {
     workspaces = items;

@@ -12,7 +12,7 @@ export async function bundledSandbox(root: string, directory: string, config: st
   if (!existsSync(manifest)) return undefined;
   const { sha256, version } = JSON.parse(await readFile(manifest, "utf8"));
   if (typeof sha256 !== "string" || !/^[a-f0-9]{64}$/.test(sha256) || typeof version !== "string" || !version) {
-    throw new Error("CSGClaw 模板清单无效，请重新解压 AgentDrive 安装包。");
+    throw new Error("CSGClaw 模板清单无效，请重新解压 rubber 安装包。");
   }
   const cache = path.join(directory, "templates");
   const guest = path.join(cache, sha256);
@@ -24,7 +24,7 @@ export async function bundledSandbox(root: string, directory: string, config: st
       const archive = path.join(assets, "csgclaw.tar.gz");
       const hash = createHash("sha256");
       for await (const chunk of createReadStream(archive)) hash.update(chunk);
-      if (hash.digest("hex") !== sha256) throw new Error("CSGClaw 模板校验失败，请重新解压 AgentDrive 安装包。");
+      if (hash.digest("hex") !== sha256) throw new Error("CSGClaw 模板校验失败，请重新解压 rubber 安装包。");
       await promisify(execFile)("/usr/bin/tar", ["-xSzf", archive, "-C", staging]);
       await rename(staging, guest);
     } finally {

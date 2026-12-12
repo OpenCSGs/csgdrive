@@ -107,7 +107,7 @@ export function createSandboxControl({api, element, workspace, branch, branchNam
   const retry = element('button', 'secondary', '重新获取'); retry.type = 'button'; retry.hidden = true;
   const feedback = element('p', 'sandbox-feedback'); feedback.setAttribute('aria-live', 'polite');
   configActions.append(copy, download, retry);
-  mcpBody.append(config, configActions, feedback, element('p', 'sandbox-note', '请保持 Sandbox 运行。实例重新启动后，在 Agent 客户端中重新连接 MCP。配置仅适用于运行 AgentDrive 的同一台主机。'));
+  mcpBody.append(config, configActions, feedback, element('p', 'sandbox-note', '请保持 Sandbox 运行。实例重新启动后，在 Agent 客户端中重新连接 MCP。配置仅适用于运行 rubber 的同一台主机。'));
   mcp.append(mcpTitle, mcpBody);
   const guide = element('section', 'sandbox-guide');
   function help(title, description) { const item = element('div'); item.append(element('h3', '', title), element('p', '', description)); guide.append(item); }

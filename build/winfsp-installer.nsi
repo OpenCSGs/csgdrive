@@ -1,7 +1,7 @@
 Unicode true
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
-Name "AgentDrive - WinFsp"
+Name "rubber - WinFsp"
 OutFile "${OUTPUT_FILE}"
 RequestExecutionLevel user
 Icon "${ICON_FILE}"
@@ -17,16 +17,16 @@ Var result
 Var detail
 Var ui
 
-LangString Cancelled ${LANG_ENGLISH} "Installation was cancelled. Retry from Start > AgentDrive > Install WinFsp when ready."
-LangString Cancelled ${LANG_SIMPCHINESE} "安装已取消。需要挂载时，可在开始菜单的 AgentDrive 文件夹中选择 Install WinFsp 重试。"
+LangString Cancelled ${LANG_ENGLISH} "Installation was cancelled. Retry from Start > rubber > Install WinFsp when ready."
+LangString Cancelled ${LANG_SIMPCHINESE} "安装已取消。需要挂载时，可在开始菜单的 rubber 文件夹中选择 Install WinFsp 重试。"
 LangString Busy ${LANG_ENGLISH} "Another installation is running. Wait for it to finish and retry."
 LangString Busy ${LANG_SIMPCHINESE} "Windows 正在安装其他程序。请等待安装完成后重试。"
 LangString Denied ${LANG_ENGLISH} "Windows policy blocked the installation. Contact your administrator."
 LangString Denied ${LANG_SIMPCHINESE} "Windows 策略阻止了安装。请联系管理员。"
 LangString Failed ${LANG_ENGLISH} "WinFsp installation failed. Share the error code and the logs for this attempt with support."
 LangString Failed ${LANG_SIMPCHINESE} "WinFsp 安装失败。请将错误码和本次安装日志提供给技术支持。"
-LangString Missing ${LANG_ENGLISH} "The bundled winfsp.msi is missing. Reinstall AgentDrive and retry."
-LangString Missing ${LANG_SIMPCHINESE} "安装包中的 winfsp.msi 缺失。请重新安装 AgentDrive 后重试。"
+LangString Missing ${LANG_ENGLISH} "The bundled winfsp.msi is missing. Reinstall rubber and retry."
+LangString Missing ${LANG_SIMPCHINESE} "安装包中的 winfsp.msi 缺失。请重新安装 rubber 后重试。"
 LangString LaunchFailed ${LANG_ENGLISH} "Windows Installer could not start. Check that the Windows Installer service is available."
 LangString LaunchFailed ${LANG_SIMPCHINESE} "无法启动 Windows Installer。请检查 Windows Installer 服务是否可用。"
 LangString Restart ${LANG_ENGLISH} "WinFsp installed successfully. Restart Windows to finish enabling branch mounts."
@@ -44,7 +44,7 @@ Section
   ClearErrors
   FileOpen $summary "$prefix.log" w
   IfErrors logFailed
-  FileWriteUTF16LE /BOM $summary "AgentDrive ${VERSION} / WinFsp$\r$\nMSI: $EXEDIR\winfsp.msi$\r$\n"
+  FileWriteUTF16LE /BOM $summary "rubber ${VERSION} / WinFsp$\r$\nMSI: $EXEDIR\winfsp.msi$\r$\n"
   IfFileExists "$EXEDIR\winfsp.msi" install
   StrCpy $result 2
   StrCpy $detail "$(Missing)"

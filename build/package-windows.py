@@ -60,8 +60,8 @@ def package(release, output):
         for args in (["install", "--frozen-lockfile"], ["run", "build"],
                      ["exec", "electron-forge", "package", "--platform=win32", "--arch=x64"]):
             subprocess.run([pnpm, *args], cwd="desktop", env=env, check=True)
-        app = Path("desktop/out/AgentDrive-win32-x64").resolve()
-        name = f"AgentDrive-{version}-windows-x64-setup.exe"
+        app = Path("desktop/out/rubber-win32-x64").resolve()
+        name = f"rubber-{version}-windows-x64-setup.exe"
         installer = staging / name
         compile_setup("windows-installer.nsi", installer, f"{option}DAPP_FILES={app / '*'}")
         checksum = staging / (name + ".sha256")

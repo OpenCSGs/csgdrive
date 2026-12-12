@@ -5,9 +5,15 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { initializeBackend, startBackend } from "./backend";
+import { registerTemplates } from "./custom-templates";
 import { destination } from "./navigation";
 
-app.setName("AgentDrive");
+// Keep Electron storage and its single-instance lock on the existing profile.
+const previousProfile = path.join(app.getPath("appData"), "AgentDrive");
+if (!app.commandLine.hasSwitch("user-data-dir") && existsSync(previousProfile)) {
+  app.setPath("userData", previousProfile);
+}
+app.setName("rubber");
 app.enableSandbox();
 const startupFile = path.join(__dirname, "renderer", "index.html");
 const startupURL = pathToFileURL(startupFile).href;
@@ -22,6 +28,8 @@ let warning = "";
 let busy = false;
 let quitting = false;
 let currentPage = startupURL;
+let templateConfig: string | undefined;
+const stopTemplates = registerTemplates(root, () => ({ window, dashboard, config: templateConfig }));
 
 async function dependencies(): Promise<string> {
   if (process.platform === "win32") {
@@ -33,8 +41,8 @@ async function dependencies(): Promise<string> {
       if (directory && existsSync(path.join(directory, "bin", "winfsp-x64.dll"))) return "";
     } catch { /* The registry key is absent on a fresh installation. */ }
     return app.getLocale().startsWith("zh")
-      ? "分支挂载需要 WinFsp。请在开始菜单的 AgentDrive 文件夹中选择 Install WinFsp，并按 Windows 提示完成安装。"
-      : "Branch mounts require WinFsp. Open Install WinFsp in the AgentDrive Start menu folder and follow the Windows installer.";
+      ? "分支挂载需要 WinFsp。请在开始菜单的 rubber 文件夹中选择 Install WinFsp，并按 Windows 提示完成安装。"
+      : "Branch mounts require WinFsp. Open Install WinFsp in the rubber Start menu folder and follow the Windows installer.";
   }
   const { stdout } = await promisify(execFile)("/bin/sh", [path.join(root, "install.sh"), "--check"], {
     env: { ...process.env, LC_ALL: app.getLocale().startsWith("zh") ? "zh_CN.UTF-8" : "C" },
@@ -65,7 +73,7 @@ function focus() {
     return;
   }
   window = new BrowserWindow({ width: 1250, height: 820, minWidth: 680, minHeight: 460,
-    title: "AgentDrive", webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    title: "rubber", webPreferences: { preload: path.join(__dirname, "template-preload.js"), sandbox: true, contextIsolation: true, nodeIntegration: false } });
   window.on("closed", () => { window = undefined; });
   window.webContents.on("did-navigate-in-page", (_event, raw, mainFrame) => {
     if (!mainFrame || raw.split(/[?#]/)[0] !== startupURL) return;
@@ -85,6 +93,7 @@ async function connect() {
     mkdirSync(path.dirname(log), { recursive: true, mode: 0o700 });
     const settings = await initializeBackend(root, directory, () => show(startup({ preparing: "1" })));
     if (quitting) return;
+    templateConfig = settings.env.AGENTDRIVE_SANDBOX_CONFIG;
     const instance = startBackend(settings, log, app.getVersion());
     backend = instance;
     dashboard = await instance.ready;
@@ -165,6 +174,7 @@ if (!app.requestSingleInstanceLock()) {
     if (instance) event.preventDefault();
     if (quitting) return;
     quitting = true;
+    stopTemplates();
     if (!instance) return;
     for (const win of BrowserWindow.getAllWindows()) win.destroy();
     void instance.stop().then(() => {

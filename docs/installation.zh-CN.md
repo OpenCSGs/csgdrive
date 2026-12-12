@@ -21,8 +21,8 @@ make -j "$(getconf _NPROCESSORS_ONLN)" package
 
 桌面应用与命令行工具都输出到 `target/dist/`。
 
-- **macOS** 解压 `AgentDrive-*-macos-*.zip`，把 `AgentDrive.app` 移到「应用程序」并打开。当前构建使用本机临时签名。
-- **Linux x86_64** 在 Debian 或 Ubuntu 中执行 `sudo apt install ./AgentDrive-*-linux-amd64.deb`，从应用菜单打开 AgentDrive。
+- **macOS** 解压 `rubber-*-macos-*.zip`，把 `rubber.app` 移到「应用程序」并打开。当前构建使用本机临时签名。
+- **Linux x86_64** 在 Debian 或 Ubuntu 中执行 `sudo apt install ./rubber-*-linux-amd64.deb`，从应用菜单打开 rubber。
 
 桌面应用会启动包内的 `agentdrived`，在系统分配的本机端口打开 Drive Dashboard，退出时等待服务保存数据。首次启动会显示需要处理的挂载依赖，之后可以在「帮助」菜单中再次检查，或复制供 MCP 客户端使用的地址。桌面配置和数据保存在 Electron 用户数据目录的 `drive/` 下。可用 `AGENTDRIVE_DESKTOP_CONFIG` 指向已有配置，或在 `drive/sandbox.json` 中配置 Sandbox。使用已有配置时应先退出正在使用该数据目录的服务。
 
@@ -42,7 +42,7 @@ tar -xzf agentdrive-*.tar.gz
 
 执行 `make -j8 package-windows`。在 Windows 上构建需要 MSVC C++ 工具、Rust、GNU Make、Python 3、Node.js 24、pnpm 11.1.3 和 NSIS 3。在 macOS 或 Linux 上构建需要 MinGW-w64、NSIS 和 Rust 目标 `x86_64-pc-windows-gnu`。Mac 可以使用 `brew install mingw-w64 makensis` 和 `rustup target add x86_64-pc-windows-gnu` 安装交叉编译工具。在 Mac 上同时生成三个平台的制品，可以执行 `make -j8 package PACKAGE_PLATFORMS="macos linux windows"`。
 
-将 `target/dist/AgentDrive-<版本>-windows-x64-setup.exe` 发给测试人员。在 Windows x64 上双击安装，从开始菜单打开 AgentDrive。安装包内含 rclone 和官方 WinFsp 驱动。缺少 WinFsp 时，选择「是」并确认 Windows 管理员授权即可安装。稍后安装时，在开始菜单中选择 **AgentDrive → Install WinFsp**。应用和驱动均可离线安装。
+将 `target/dist/rubber-<版本>-windows-x64-setup.exe` 发给测试人员。在 Windows x64 上双击安装，从开始菜单打开 rubber。安装包内含 rclone 和官方 WinFsp 驱动。缺少 WinFsp 时，选择「是」并确认 Windows 管理员授权即可安装。稍后安装时，在开始菜单中选择 **rubber → Install WinFsp**。应用和驱动均可离线安装。
 
 每次安装驱动都会在 `%LOCALAPPDATA%\AgentDrive\logs\winfsp` 保存结果日志。Windows Installer 启动后还会生成文件名前缀相同的 `.msi.log` 详细日志。弹窗会显示结果码和日志路径。反馈问题时，请提供本次尝试对应的日志。
 

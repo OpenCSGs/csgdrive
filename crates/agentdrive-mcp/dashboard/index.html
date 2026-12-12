@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AgentDrive · 分支与版本</title>
+  <title>rubber · 分支与版本</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/dashboard.css">
   <link rel="stylesheet" href="/archive.css">
@@ -19,7 +19,7 @@
   <a class="skip-link" href="#main-content">跳转到主要内容</a>
   <div id="app" class="app">
     <aside id="workspace-sidebar" class="workspace-sidebar" aria-label="工作区列表">
-      <div class="workspace-brand"><a id="brand-link" class="brand" href="/archive" aria-label="AgentDrive 首页"><img class="brand-mark" src="/favicon.svg" width="28" height="28" alt=""><span class="brand-name">AgentDrive</span></a><button id="workspace-toggle" class="workspace-toggle" type="button" aria-controls="workspace-list" aria-expanded="true" aria-label="收起工作区列表">‹</button></div>
+      <div class="workspace-brand"><a id="brand-link" class="brand" href="/archive" aria-label="rubber 首页"><img class="brand-mark" src="/favicon.svg" width="28" height="28" alt=""><span class="brand-name">rubber</span></a><button id="workspace-toggle" class="workspace-toggle" type="button" aria-controls="workspace-list" aria-expanded="true" aria-label="收起工作区列表">‹</button></div>
       <div class="workspace-list-heading"><span>工作区</span><span id="workspace-total" class="count-badge">0</span></div>
       <button id="workspace-create" class="workspace-create-button" type="button" aria-label="创建工作区" aria-haspopup="dialog" title="创建工作区"><span data-icon="plus" aria-hidden="true"></span><span class="workspace-create-label">创建工作区</span></button>
       <input id="workspace-search" class="workspace-search" type="search" placeholder="查找工作区" aria-label="查找工作区">
@@ -33,7 +33,7 @@
       <nav aria-label="工作区菜单"><a id="archive-nav" class="nav-link" href="/archive"><span class="branch-icon" data-icon="archive" aria-hidden="true"></span>档案室</a><a id="history-nav" class="nav-link" href="/dashboard"><span class="branch-icon" data-icon="history" aria-hidden="true"></span>分支与版本</a><a id="mounts-nav" class="nav-link" href="/mounts"><span class="branch-icon" data-icon="drive" aria-hidden="true"></span>挂载点管理</a><a id="branches-nav" class="nav-link" href="/branches"><span class="branch-icon" data-icon="branch" aria-hidden="true"></span>分支管理</a><a id="sandboxes-nav" class="nav-link" href="/sandboxes"><span class="branch-icon" data-icon="box" aria-hidden="true"></span>沙盒</a></nav>
     </aside>
     <main id="main-content" tabindex="-1">
-      <header class="topbar"><div id="history-breadcrumb" class="breadcrumb">工作区 <span>/</span> <strong id="workspace-name">加载中</strong><span id="page-divider">/</span><strong id="page-name">档案室</strong></div><div id="global-breadcrumb" class="breadcrumb" hidden>AgentDrive <span>/</span> <strong id="global-page-name">设置</strong></div><div class="topbar-right" id="workspace-tools"><span id="view-mode" class="read-only">只读浏览</span><span id="updated">正在连接</span><button id="refresh" class="refresh" aria-label="刷新数据" data-icon="refresh"></button></div></header>
+      <header class="topbar"><div id="history-breadcrumb" class="breadcrumb">工作区 <span>/</span> <strong id="workspace-name">加载中</strong><span id="page-divider">/</span><strong id="page-name">档案室</strong></div><div id="global-breadcrumb" class="breadcrumb" hidden>rubber <span>/</span> <strong id="global-page-name">设置</strong></div><div class="topbar-right" id="workspace-tools"><span id="view-mode" class="read-only">只读浏览</span><span id="updated">正在连接</span><button id="refresh" class="refresh" aria-label="刷新数据" data-icon="refresh"></button></div></header>
       <div id="error" class="error-banner global-error" role="alert" hidden></div>
       <section class="page-loading content" aria-label="正在加载页面" role="status">
         <p class="loading-label">正在读取工作区数据…</p>
@@ -72,7 +72,7 @@
           <section id="shares" hidden><div class="panel"><h2>我分享的</h2><div id="sent"></div></div><div class="panel"><h2>分享给我的</h2><div id="received"></div></div></section>
           <section class="panel" id="mount" hidden><div class="panel-head"><h2><span data-icon="drive"></span>目录挂载</h2><button id="copy" type="button">复制命令</button></div>
             <p id="mount-path"></p><label class="mode">终端<select id="mount-shell"><option value="sh">macOS / Linux shell</option><option value="powershell">Windows PowerShell</option></select></label><label class="mode">挂载权限<select id="mount-mode" aria-label="挂载权限"><option value="r">r · 只读</option><option value="rw">rw · 读写</option></select></label>
-            <pre><code id="command"></code></pre><p class="note">在可以访问上述 IAM 和 S3 地址的终端执行。Windows 需要 WinFsp，命令会使用 AgentDrive 自带或 PATH 中的 rclone。macOS 和 Linux 需要 rclone、curl 和 jq。macOS 使用系统 NFS 客户端，Linux 需要 FUSE 3。</p>
+            <pre><code id="command"></code></pre><p class="note">在可以访问上述 IAM 和 S3 地址的终端执行。Windows 需要 WinFsp，命令会使用 rubber 自带或 PATH 中的 rclone。macOS 和 Linux 需要 rclone、curl 和 jq。macOS 使用系统 NFS 客户端，Linux 需要 FUSE 3。</p>
           </section>
         </section>
         <dialog id="drive-file-dialog" aria-labelledby="drive-file-name">
@@ -114,7 +114,7 @@
           <section class="history-panel panel" aria-labelledby="history-title"><div class="history-heading"><div><div class="selected-branch-label">所选分支</div><h2 id="history-title">—</h2><div id="branch-meta" class="branch-meta"></div></div><span id="branch-state" class="pill">—</span></div><div class="history-toolbar"><h3>版本历史 <span id="history-count" class="count-badge">0</span></h3><span class="history-hint">双击版本查看详情</span></div><div id="revision-list" class="revision-list" aria-label="版本列表"></div></section>
         </div>
         <section id="merges-panel" class="panel" role="tabpanel" aria-labelledby="merges-tab" hidden></section>
-        <footer class="page-footer"><span>AgentDrive <span class="footer-separator">/</span> 持久化 Agent 工作区</span><span>每 2 秒自动刷新</span></footer>
+        <footer class="page-footer"><span>rubber <span class="footer-separator">/</span> 持久化 Agent 工作区</span><span>每 2 秒自动刷新</span></footer>
       </div>
       <div id="settings-page" class="content settings-content" hidden>
         <div class="page-heading"><div><h1>设置<span class="heading-dot">.</span></h1><p>查看工作区的存储位置和本机服务当前使用的配置。</p></div></div>
@@ -140,7 +140,7 @@
             <dl id="startup-values" class="detail-grid"></dl>
           </section>
         </div>
-        <footer class="page-footer"><span>AgentDrive <span class="footer-separator">/</span> 全局设置</span><span id="settings-version"></span></footer>
+        <footer class="page-footer"><span>rubber <span class="footer-separator">/</span> 全局设置</span><span id="settings-version"></span></footer>
       </div>
     </main>
   </div>

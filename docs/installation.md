@@ -21,8 +21,8 @@ Native packaging requires stable Rust, a C compiler, Make, Python 3, Node.js 24 
 
 The desktop app and command-line tools are written to `target/dist/`.
 
-- **macOS**. Unzip `AgentDrive-*-macos-*.zip`, move `AgentDrive.app` into Applications and open it. The build uses an ad hoc signature.
-- **Linux x86_64**. On Debian or Ubuntu, run `sudo apt install ./AgentDrive-*-linux-amd64.deb`, then launch AgentDrive from the applications menu.
+- **macOS**. Unzip `rubber-*-macos-*.zip`, move `rubber.app` into Applications and open it. The build uses an ad hoc signature.
+- **Linux x86_64**. On Debian or Ubuntu, run `sudo apt install ./rubber-*-linux-amd64.deb`, then launch rubber from the applications menu.
 
 The desktop app starts its bundled `agentdrived` on a loopback port assigned by the OS. It opens the Drive Dashboard and waits for the daemon to save data when quitting. It shows mount setup instructions on first use when needed. The Help menu can repeat the check and copy the MCP address. Desktop data and configuration are stored under `drive/` in Electron’s user data directory. Set `AGENTDRIVE_DESKTOP_CONFIG` to use an existing configuration after stopping the service using it. To enable Sandbox, configure `drive/sandbox.json`.
 
@@ -42,7 +42,7 @@ Use the installed `agentdrived` for `init` and `serve`. For a desktop Sandbox, k
 
 Build with `make -j8 package-windows`. Windows builds use MSVC C++ tools, Rust, GNU Make, Python 3, Node.js 24, pnpm 11.1.3 and NSIS 3. On macOS or Linux, install MinGW-w64, NSIS and the Rust target with `rustup target add x86_64-pc-windows-gnu`. On a Mac, Homebrew provides the build tools with `brew install mingw-w64 makensis`. To build all three host packages on a Mac, run `make -j8 package PACKAGE_PLATFORMS="macos linux windows"`.
 
-Share `target/dist/AgentDrive-<version>-windows-x64-setup.exe` with testers. Run it on Windows x64 and open AgentDrive from the Start menu. The installer includes rclone and the official WinFsp MSI. When WinFsp is missing, choose **Yes** to install it and approve the Windows administrator prompt. To install it later, open **AgentDrive → Install WinFsp** in the Start menu. The desktop app and its driver can be installed offline.
+Share `target/dist/rubber-<version>-windows-x64-setup.exe` with testers. Run it on Windows x64 and open rubber from the Start menu. The installer includes rclone and the official WinFsp MSI. When WinFsp is missing, choose **Yes** to install it and approve the Windows administrator prompt. To install it later, open **rubber → Install WinFsp** in the Start menu. The desktop app and its driver can be installed offline.
 
 Each driver attempt writes a result log to `%LOCALAPPDATA%\AgentDrive\logs\winfsp`. When Windows Installer starts it also writes a verbose `.msi.log` with the same filename prefix. The setup dialog shows the result code and log path. To report a failure, send both files for that attempt.
 
