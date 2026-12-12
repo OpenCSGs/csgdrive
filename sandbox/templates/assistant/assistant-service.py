@@ -137,25 +137,13 @@ def main():
     if json.loads(Path('/agent-state/network.json').read_text()).get('proxy_enabled'):
         environment.update(HTTP_PROXY='http://127.0.0.1:18081', HTTPS_PROXY='http://127.0.0.1:18081',
                            http_proxy='http://127.0.0.1:18081', https_proxy='http://127.0.0.1:18081')
-    shared_listener = None
-    runtime = json.loads(Path('/etc/agentdrive-runtime.json').read_text())
-    if runtime.get('shared_drive'):
-        directory = Path('/run/agentdrive-assistant')
-        directory.mkdir(mode=0o700, exist_ok=True)
-        address = directory / 'http.sock'
-        address.unlink(missing_ok=True)
-        shared_listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        shared_listener.bind(str(address))
-        shared_listener.listen(64)
-        command.extend(['--shared-drive-fd', str(shared_listener.fileno())])
-    inherited = (shared_listener.fileno(),) if shared_listener else ()
     threading.Thread(target=proxy_listener, daemon=True).start()
     threading.Thread(target=bootstrap, daemon=True).start()
     while True:
         with open('/var/log/csgclaw.log', 'ab') as log:
             process = subprocess.Popen(command,
                                        env=environment, cwd='/workspace', user='user', group='user',
-                                       extra_groups=[], pass_fds=inherited, stdout=log, stderr=log)
+                                       extra_groups=[], stdout=log, stderr=log)
             process.wait()
         time.sleep(3)
 

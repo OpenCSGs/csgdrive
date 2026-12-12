@@ -88,8 +88,6 @@ sandbox/templates/build-image.sh /absolute/path/template /absolute/path/vmlinux
 
 CSGClaw 模板通过 `sandbox/templates/build-assistant-image.sh` 在本地构建的 `agentdrive-ubuntu:local` 上增加助手。先完成桌面模板构建，再执行助手构建脚本。更新部署时切换模板路径和版本；已有实例保留原系统磁盘，新建实例使用新模板。替换 worker 后需要重启服务及实例。
 
-使用支持 `serve --shared-drive-fd` 的 CSGClaw 构建模板时，可以在客户机的 `/etc/agentdrive-runtime.json` 中设置 `"shared_drive": true`。能够打开这个分支助手的成员可以从助手窗口访问沙盒内已登录账号的云盘。每个沙盒通过独立的 Unix socket 连接助手。
-
 ### macOS 构建与配置
 
 安装 Xcode Command Line Tools 和 Rust。使用 Docker Desktop 构建模板，使用 Homebrew 安装用户态 IPv4 网络需要的库。以下命令在仓库根目录执行。
@@ -250,7 +248,6 @@ python3 -m unittest discover -s tests/sandbox -p 'test_*.py'
 
 Linux 和 macOS 使用挂载 ID 和 generation 生成 S3 bucket 别名。恢复时会核对目录、文件系统类型和别名。macOS 使用该别名作为 NFS 导出路径，并通过当前用户专用的 Unix socket 检查 rclone。切换桌面分支保留虚拟机的独立挂载目录。
 
-
 ## Ubuntu GNOME 与 CSGClaw
 
 `ubuntu-csgclaw` 模板在现有 GNOME 镜像中预装 CSGClaw v0.10.0 完整发布包，包括 Web UI 与 Agent 执行程序。发布包 SHA-256 在构建脚本中校验，模型凭据不写入模板。需要已经构建的 `agentdrive-ubuntu:local` 基础镜像：
@@ -302,4 +299,4 @@ make -j8 package-macos-csgclaw
 
 ### 在桌面应用中创建模板
 
-在 rubber 的「沙盒 → 模板内容」中选择 CSGClaw 基础模板，点击「从此模板创建」。输入名称、CPU 核数和内存容量（GiB），选择 GitHub Release 或本地 Linux 二进制。发布包会按沙盒架构筛选并验证 SHA-256。本地构建可同时选择配套的 `csgclaw-cli`。应用在独立系统盘上启动助手，验证成功后即可使用新模板创建沙盒。共享云盘的可用状态会显示在创建结果中。
+在 rubber 的「沙盒 → 模板内容」中选择 CSGClaw 基础模板，点击「从此模板创建」。输入名称、CPU 核数和内存容量（GiB），选择 GitHub Release 或本地 Linux 二进制。发布包会按沙盒架构筛选并验证 SHA-256。本地构建可同时选择配套的 `csgclaw-cli`。应用在独立系统盘上启动助手，验证成功后即可使用新模板创建沙盒。
