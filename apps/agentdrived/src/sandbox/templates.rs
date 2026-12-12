@@ -104,6 +104,36 @@ impl Config {
     }
 }
 impl NativeSandbox {
+    pub(super) fn available_templates(&self) -> Result<Vec<TemplateConfig>> {
+        let mut templates = self.config.configured_templates();
+        let catalog = self.config.directory.join("custom-templates");
+        let entries = match std::fs::read_dir(catalog) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(templates),
+            Err(error) => return Err(error.into()),
+        };
+        let mut custom = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            if !entry.file_type()?.is_dir()
+                || !entry.file_name().to_string_lossy().starts_with("custom-")
+            {
+                continue;
+            }
+            let template: TemplateConfig =
+                serde_json::from_slice(&std::fs::read(entry.path().join("template.json"))?)?;
+            template.validate()?;
+            if entry.file_name() != std::ffi::OsStr::new(&template.id)
+                || templates.iter().any(|base| base.id == template.id)
+            {
+                return Err(Error::invalid("自定义模板标识无效或重复"));
+            }
+            custom.push(template);
+        }
+        custom.sort_by(|a, b| a.id.cmp(&b.id));
+        templates.extend(custom);
+        Ok(templates)
+    }
     pub(super) fn configured_kernel(&self, template: &TemplateConfig) -> PathBuf {
         // 实例保留系统盘和模板版本，启动内核采用当前部署配置。
         let configured = self
@@ -128,8 +158,7 @@ impl NativeSandbox {
                 } else {
                     requested
                 };
-                self.config
-                    .configured_templates()
+                self.available_templates()?
                     .into_iter()
                     .find(|item| name.is_none_or(|id| item.id == id))
                     .ok_or_else(|| Error::invalid("模板不存在"))?

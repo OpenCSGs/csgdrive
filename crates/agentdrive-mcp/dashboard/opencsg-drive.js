@@ -141,7 +141,7 @@ function mountCommand() {
     "  $rclonePath = Join-Path $env:LOCALAPPDATA 'Programs\\AgentDrive\\app\\resources\\backend\\bin\\rclone.exe'",
     '  if (!(Test-Path -LiteralPath $rclonePath -PathType Leaf)) {',
     '    $rclone = Get-Command rclone.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1',
-    "    if (!$rclone) { throw '找不到 rclone.exe。请安装或修复 AgentDrive，或将 rclone 加入 PATH。' }",
+    "    if (!$rclone) { throw '找不到 rclone.exe。请安装或修复 rubber，或将 rclone 加入 PATH。' }",
     '    $rclonePath = $rclone.Path',
     '  }',
     '  $keys = (Invoke-RestMethod -Uri (' + literal(infoUrl.href) + ')).credentials',

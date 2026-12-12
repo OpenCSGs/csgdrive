@@ -11,8 +11,8 @@ const icon = path.join(__dirname, "resources", "agentdrive");
 
 module.exports = {
   packagerConfig: {
-    name: "AgentDrive", appBundleId: "com.opencsg.agentdrive", appVersion: version,
-    executableName: mac || windows ? "AgentDrive" : "agentdrive-desktop",
+    name: "rubber", appBundleId: "com.opencsg.agentdrive", appVersion: version,
+    executableName: mac || windows ? "rubber" : "agentdrive-desktop",
     asar: true, prune: false, icon: icon + (mac ? ".icns" : windows ? ".ico" : ".png"),
     extraResource: [process.env.AGENTDRIVE_PACKAGE_BACKEND],
     ignore: (file) => Boolean(file) && !/^\/(dist(?:\/|$)|package\.json$)/.test(file),
@@ -24,7 +24,7 @@ module.exports = {
   },
   makers: windows ? [] : mac ? [{ name: "@electron-forge/maker-zip" }] : [{
     name: "@electron-forge/maker-deb",
-    config: { options: { bin: "agentdrive-desktop", name: "agentdrive-desktop", productName: "AgentDrive",
+    config: { options: { bin: "agentdrive-desktop", name: "agentdrive-desktop", productName: "rubber",
       icon: icon + ".png", categories: ["Development"],
       depends: ["fuse3", "libcap-ng0", "libseccomp2"], homepage: "https://github.com/OpenCSGs/csgdrive" } },
   }],
@@ -39,7 +39,7 @@ module.exports = {
         for (const artifact of result.artifacts) {
           const arch = result.arch === "x64" ? "amd64" : result.arch;
           const edition = mac && process.env.CSGCLAW_TEMPLATE_DIR ? "-csgclaw" : "";
-          const name = `AgentDrive-${version}-${mac ? "macos" : "linux"}-${arch}${edition}${path.extname(artifact)}`;
+          const name = `rubber-${version}-${mac ? "macos" : "linux"}-${arch}${edition}${path.extname(artifact)}`;
           const dest = path.join(process.env.AGENTDRIVE_PACKAGE_OUTPUT, name);
           const hash = createHash("sha256");
           for await (const chunk of createReadStream(artifact)) hash.update(chunk);

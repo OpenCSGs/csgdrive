@@ -1,14 +1,14 @@
-# AgentDrive
+# rubber
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 **共享资料，接力工作。**
 
-AgentDrive 给人和 Agent 一个可以持续使用的项目空间。Agent 在本地目录中读取资料、生成文档和修改代码；工作成果可以保存到远端，让另一台机器上的 Agent 接着完成任务。分支保留不同任务的工作内容，版本记录每次成果的变化。
+rubber 给人和 Agent 一个可以持续使用的项目空间。Agent 在本地目录中读取资料、生成文档和修改代码；工作成果可以保存到远端，让另一台机器上的 Agent 接着完成任务。分支保留不同任务的工作内容，版本记录每次成果的变化。
 
 你可以继续使用熟悉的 Agent、编辑器和终端，通过 MCP 让 Agent 管理资料的保存、同步、分支与交接。人在浏览器的 **档案室** 中直接查看各个分支的文档和图片。配置 Linux 或 macOS 运行环境后，每个分支还可以拥有 Ubuntu 桌面 Sandbox，共用桌面中的浏览器，并选择预装 CSGClaw 助手的模板。
 
-> 当前为开发预览，尚未发布首个正式版本。产品名称暂为 AgentDrive。
+> 当前为开发预览，尚未发布首个正式版本。产品名称暂为 rubber。
 
 ![档案室：选择分支，浏览项目资料并阅读交接说明](docs/images/archive.png)
 
@@ -24,7 +24,7 @@ AgentDrive 给人和 Agent 一个可以持续使用的项目空间。Agent 在�
 
 ## 围绕项目持续工作
 
-| 使用场景 | AgentDrive 帮你完成的事情 |
+| 使用场景 | rubber 帮你完成的事情 |
 | --- | --- |
 | 本地工作，远程保存 | Agent 像使用普通目录一样工作，成果保存在本机，并通过配置的 S3 / RustFS、Scion 或 OpenCSG Codes 同步到远端。 |
 | 异地 Agent 接手 | 把任务说明、输入资料、阶段成果与下一步一起保存；目标机器拉取后继续处理。 |
@@ -36,21 +36,21 @@ AgentDrive 给人和 Agent 一个可以持续使用的项目空间。Agent 在�
 
 ### 1. 在本地接入项目，让 Agent 开始工作
 
-按照[安装与启动](docs/installation.zh-CN.md)运行 AgentDrive，并将它连接到支持 MCP 的 Agent 客户端。已有本地目录可以导入工作区并继续使用原路径；转换目录前暂停写入，转换完成后重启 Agent。
+按照[安装与启动](docs/installation.zh-CN.md)运行 rubber，并将它连接到支持 MCP 的 Agent 客户端。已有本地目录可以导入工作区并继续使用原路径；转换目录前暂停写入，转换完成后重启 Agent。
 
-从空项目开始时，点击左侧 **创建工作区**，填写名称。AgentDrive 会创建工作区及默认的 `main` 分支，并打开档案室。之后可以在挂载点管理中挂载本机目录，或为分支创建 Sandbox。
+从空项目开始时，点击左侧 **创建工作区**，填写名称。rubber 会创建工作区及默认的 `main` 分支，并打开档案室。之后可以在挂载点管理中挂载本机目录，或为分支创建 Sandbox。
 
 ![通过左侧入口创建工作区](docs/images/workspace-create.png)
 
 可以直接告诉 Agent：
 
-> 将这个项目接入 AgentDrive。保留原目录中的资料，为本次任务创建一个工作分支，并告诉我工作目录和分支名称。
+> 将这个项目接入 rubber。保留原目录中的资料，为本次任务创建一个工作分支，并告诉我工作目录和分支名称。
 
 Agent 通过 MCP 创建、挂载或转换工作区，随后继续使用普通文件工具读写目录。文件修改会自动保存；需要明确记录一个阶段时，让 Agent 保存版本，并填写这次完成了什么。
 
 ### 2. 将本地成果同步到远端
 
-创建工作区时，选择仅本地、兼容 S3 的对象存储（包括 OSS 和 RustFS）、Scion 或 OpenCSG Codes。选择已启用 XNet 的 Codes 仓库时，可以勾选 XNet，按仓库规则传输大文件。创建后可在 **设置 → 存储设置** 查看该工作区固定的存储位置。不同机器上的 sandbox 连接同一个 AgentDrive 服务。SQLite 管理工作区和分支，存储后端保存文件内容。[连接说明](docs/configuration.zh-CN.md)
+创建工作区时，选择仅本地、兼容 S3 的对象存储（包括 OSS 和 RustFS）、Scion 或 OpenCSG Codes。选择已启用 XNet 的 Codes 仓库时，可以勾选 XNet，按仓库规则传输大文件。创建后可在 **设置 → 存储设置** 查看该工作区固定的存储位置。不同机器上的 sandbox 连接同一个 rubber 服务。SQLite 管理工作区和分支，存储后端保存文件内容。[连接说明](docs/configuration.zh-CN.md)
 
 > 将当前分支的成果保存到远端。确认远端保存成功后，告诉我 workspace ID、分支、版本以及交接说明的位置。
 
@@ -95,9 +95,9 @@ Agent 可以通过 `mount_save` 请求远端保存，并通过操作结果检查
 完成 [Sandbox 运行环境配置](docs/sandbox.md)后，进入 **沙盒**（`/sandboxes`）页面，或点击分支旁的 **Sandbox** 按钮。选择具有本机写入权限的分支和模板，创建并启动实例。沙盒页面只展示当前工作区的实例，支持按照状态和分支名称筛选。模板由所有工作区共用，运行实例的数量上限由整台机器共用。
 
 - **Ubuntu Desktop** 预装 GNOME、Chromium、中文和表情字体、终端、文件管理器及图片查看器。
-- **Ubuntu Desktop + CSGClaw** 增加 CSGClaw Web UI 与 Agent。点击 **打开助手**，即可通过 AgentDrive 直接访问 Web UI，无需登录 VNC。在 CSGClaw 中配置模型账号后，通过聊天操作文件与浏览器。
+- **Ubuntu Desktop + CSGClaw** 增加 CSGClaw Web UI 与 Agent。点击 **打开助手**，即可通过 rubber 直接访问 Web UI，无需登录 VNC。在 CSGClaw 中配置模型账号后，通过聊天操作文件与浏览器。
 - 当前分支自动挂载到 `/workspace`，浏览器下载文件保存到 `/workspace/Downloads`。实例始终使用创建时绑定的分支。
-- **详情与 MCP** 弹窗展示启动步骤、代理设置及可以复制的统一 MCP 配置。computer-use-linux 与 Playwright MCP 共用桌面中的 Chromium。此配置提供桌面与浏览器工具；下文的 AgentDrive MCP 用于管理项目数据。
+- **详情与 MCP** 弹窗展示启动步骤、代理设置及可以复制的统一 MCP 配置。computer-use-linux 与 Playwright MCP 共用桌面中的 Chromium。此配置提供桌面与浏览器工具；下文的 rubber MCP 用于管理项目数据。
 - 停止实例会释放运行资源并保留系统磁盘。删除已停止的实例会清除该系统磁盘，分支文件和版本历史继续保留。更新模板后，新建实例使用新模板。
 
 ![沙盒实例：打开分支桌面和助手，管理实例状态](docs/images/sandboxes.png)
@@ -126,7 +126,7 @@ Linux x86_64 使用 KVM 或 PVM。macOS 12 及以上版本使用 Apple 的 Virtu
 }
 ```
 
-保持 AgentDrive 服务运行。Agent 可以查询工具说明，再完成创建工作区、分支、保存、同步与交接。支持 Streamable HTTP 的客户端也可以连接 `http://127.0.0.1:7421/mcp`，无需配置本机访问令牌；CLI 适合终端操作和脚本。[Agent 集成](docs/integrations.zh-CN.md) · [MCP 工具](docs/mcp.zh-CN.md) · [CLI](docs/cli.zh-CN.md)
+保持 rubber 服务运行。Agent 可以查询工具说明，再完成创建工作区、分支、保存、同步与交接。支持 Streamable HTTP 的客户端也可以连接 `http://127.0.0.1:7421/mcp`，无需配置本机访问令牌；CLI 适合终端操作和脚本。[Agent 集成](docs/integrations.zh-CN.md) · [MCP 工具](docs/mcp.zh-CN.md) · [CLI](docs/cli.zh-CN.md)
 
 调用 `branch_switch` 可以在当前目录切换分支。
 
@@ -138,4 +138,4 @@ Linux x86_64 使用 KVM 或 PVM。macOS 12 及以上版本使用 Apple 的 Virtu
 - [操作与恢复](docs/operations.zh-CN.md)：远端确认、交接、分支合并及异常恢复。
 - [文档目录](docs/README.zh-CN.md)：完整使用参考与开发文档。
 
-AgentDrive 使用 Apache-2.0 许可证。包含的组件保留各自许可证，包括 rclone（MIT）及 `sandbox/hypervisor` 中源自 CubeSandbox 的 hypervisor。模板软件保留各自许可条款与来源记录。
+rubber 使用 Apache-2.0 许可证。包含的组件保留各自许可证，包括 rclone（MIT）及 `sandbox/hypervisor` 中源自 CubeSandbox 的 hypervisor。模板软件保留各自许可条款与来源记录。
