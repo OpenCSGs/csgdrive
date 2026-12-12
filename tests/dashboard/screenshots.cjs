@@ -38,16 +38,13 @@ const content = {
 content['/reports/交接/HANDOFF.md'] = content['/HANDOFF.md'];
 content['/reports/交接/tasks.md'] = content['/tasks.md'];
 content['/reports/交接/验证记录.txt'] = '已检查分析报告引用、数据来源和远端保存状态。\n';
-const desktopTemplate = {id:'ubuntu-desktop',version:'desktop-demo',capabilities:['desktop','browser','mcp'],
+const assistantTemplate = {id:'ubuntu-csgclaw',version:'csgclaw-v0.10.0',capabilities:['desktop','browser','mcp','csgclaw'],
  vcpus:4,memory_gib:8,disk_gib:16,max_instances:2,network_slots:2,
- manifest:{name:'Ubuntu Desktop',os:'Ubuntu 22.04.5 LTS',desktop:'GNOME Shell 42.9 / X11',browser:'Chromium 160.0.8160.0',
+ manifest:{name:'Ubuntu Desktop + CSGClaw',os:'Ubuntu 22.04.5 LTS',desktop:'GNOME Shell 42.9 / X11',browser:'Chromium 160.0.8160.0',
  locale:'C.UTF-8',fonts:['fonts-noto-cjk','fonts-noto-color-emoji'],
- tools:['computer-use-linux 0.7.53','Playwright MCP 0.0.85','Node.js v22.23.5','gnome-terminal','nautilus','gedit','eog','xdg-utils','xclip'],
+ tools:['computer-use-linux 0.7.53','Playwright MCP 0.0.85','Node.js v22.23.5','gnome-terminal','nautilus','gedit','eog','xdg-utils','xclip','CSGClaw v0.10.0 (Web UI + Agent)'],
  workspace_path:'/workspace',built_at:'2026-11-15T10:23:03Z'}};
-const assistantTemplate = {...desktopTemplate,id:'ubuntu-csgclaw',version:'csgclaw-v0.10.0',
- capabilities:[...desktopTemplate.capabilities,'csgclaw'],
- manifest:{...desktopTemplate.manifest,name:'Ubuntu Desktop + CSGClaw',tools:[...desktopTemplate.manifest.tools,'CSGClaw v0.10.0 (Web UI + Agent)']}};
-const sandboxCatalog = {enabled:true,errors:[],template:desktopTemplate,templates:[desktopTemplate,assistantTemplate]};
+const sandboxCatalog = {enabled:true,errors:[],template:assistantTemplate,templates:[assistantTemplate]};
 sandboxCatalog.entries = branches.map((branch,i)=>({workspace,workspace_name:status.workspace.name,branch:branch.id,branch_name:branch.name,can_start:true,
  sandbox:i===2 ? null : {workspace,branch:branch.id,state:i ? 'stopped' : 'ready',startup_step:i ? null : 'ready',template_id:i ? 'ubuntu-desktop' : 'ubuntu-csgclaw',desktop_url:'/desktop',services:i ? [] : [{id:'csgclaw',label:'打开助手'}]}}));
 function nodes(directory) {
@@ -108,7 +105,8 @@ function nodes(directory) {
   assert.equal(await page.locator('#workspace-name').textContent(),status.workspace.name);
   await page.screenshot({animations:'disabled',path:path.join(root,'docs/images/sandboxes.png')});
   await page.getByRole('tab',{name:'模板内容'}).click();
-  await page.locator('.sandbox-template:visible').nth(1).waitFor();
+  await page.getByRole('heading',{name:'Ubuntu Desktop + CSGClaw',exact:true}).waitFor();
+  assert.equal(await page.locator('.sandbox-template:visible').count(),1);
   await page.screenshot({animations:'disabled',path:path.join(root,'docs/images/sandbox-templates.png')});
   content['/reports/sandbox.png'] = await fs.readFile(path.join(root,'docs/images/sandboxes.png'));
   await page.goto(endpoint+'/archive?'+new URLSearchParams({workspace,branch:ids[0]}));

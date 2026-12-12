@@ -541,7 +541,11 @@ impl SandboxRuntime for NativeSandbox {
                     self.config.novnc_dir.clone(),
                 ];
                 protected.extend(self.config.mcp_proxy.clone());
-                for template in self.available_templates()? {
+                for template in self
+                    .available_templates()?
+                    .into_iter()
+                    .chain(self.config.legacy_desktop_template())
+                {
                     protected.extend([
                         template.kernel.with_file_name("vmlinux-bm"),
                         template.kernel.with_file_name("vmlinux-pvm"),
@@ -805,7 +809,21 @@ mod tests {
             memory_gib: 8,
             disk_gib: 16,
         });
+        let catalog = runtime.templates().await.unwrap();
+        assert_eq!(catalog.len(), 1);
+        assert_eq!(catalog[0].id, "ubuntu-csgclaw");
+        assert_eq!(runtime.template().await.unwrap().unwrap().id, catalog[0].id);
         let branch = BranchId::new().to_string();
+        assert_eq!(
+            runtime.resolve_template(&branch, None).await.unwrap().id,
+            catalog[0].id
+        );
+        assert!(
+            runtime
+                .resolve_template(&branch, Some("ubuntu-desktop"))
+                .await
+                .is_err()
+        );
         let selected = runtime
             .resolve_template(&branch, Some("ubuntu-csgclaw"))
             .await
