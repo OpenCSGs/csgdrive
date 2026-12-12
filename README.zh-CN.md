@@ -94,8 +94,7 @@ Agent 可以通过 `mount_save` 请求远端保存，并通过操作结果检查
 
 完成 [Sandbox 运行环境配置](docs/sandbox.md)后，进入 **沙盒**（`/sandboxes`）页面，或点击分支旁的 **Sandbox** 按钮。选择具有本机写入权限的分支和模板，创建并启动实例。沙盒页面只展示当前工作区的实例，支持按照状态和分支名称筛选。模板由所有工作区共用，运行实例的数量上限由整台机器共用。
 
-- **Ubuntu Desktop** 预装 GNOME、Chromium、中文和表情字体、终端、文件管理器及图片查看器。
-- **Ubuntu Desktop + CSGClaw** 增加 CSGClaw Web UI 与 Agent。点击 **打开助手**，即可通过 rubber 直接访问 Web UI，无需登录 VNC。在 CSGClaw 中配置模型账号后，通过聊天操作文件与浏览器。
+- **Ubuntu Desktop + CSGClaw** 提供 GNOME、Chromium、文件管理器和 CSGClaw 助手。点击 **打开助手**，即可通过 rubber 直接访问 Web UI，无需登录 VNC。在 CSGClaw 中配置模型账号后，通过聊天操作文件与浏览器。
 - 当前分支自动挂载到 `/workspace`，浏览器下载文件保存到 `/workspace/Downloads`。实例始终使用创建时绑定的分支。
 - **详情与 MCP** 弹窗展示启动步骤、代理设置及可以复制的统一 MCP 配置。computer-use-linux 与 Playwright MCP 共用桌面中的 Chromium。此配置提供桌面与浏览器工具；下文的 rubber MCP 用于管理项目数据。
 - 停止实例会释放运行资源并保留系统磁盘。删除已停止的实例会清除该系统磁盘，分支文件和版本历史继续保留。更新模板后，新建实例使用新模板。

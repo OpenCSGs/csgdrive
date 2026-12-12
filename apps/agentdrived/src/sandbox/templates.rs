@@ -85,22 +85,24 @@ impl TemplateConfig {
     }
 }
 impl Config {
+    pub(super) fn legacy_desktop_template(&self) -> Option<TemplateConfig> {
+        (!self.image.as_os_str().is_empty()).then(|| TemplateConfig {
+            id: default_sandbox_template(),
+            version: "local".into(),
+            image: self.image.clone(),
+            kernel: self.kernel.clone(),
+            profile: "ubuntu".into(),
+            vcpus: 4,
+            memory_gib: 8,
+            disk_gib: 16,
+        })
+    }
+
     pub(super) fn configured_templates(&self) -> Vec<TemplateConfig> {
-        let mut templates = Vec::new();
-        if !self.image.as_os_str().is_empty() {
-            templates.push(TemplateConfig {
-                id: default_sandbox_template(),
-                version: "local".into(),
-                image: self.image.clone(),
-                kernel: self.kernel.clone(),
-                profile: "ubuntu".into(),
-                vcpus: 4,
-                memory_gib: 8,
-                disk_gib: 16,
-            });
+        if self.templates.is_empty() {
+            return self.legacy_desktop_template().into_iter().collect();
         }
-        templates.extend(self.templates.clone());
-        templates
+        self.templates.clone()
     }
 }
 impl NativeSandbox {
@@ -138,10 +140,16 @@ impl NativeSandbox {
         // 实例保留系统盘和模板版本，启动内核采用当前部署配置。
         let configured = self
             .config
-            .configured_templates()
-            .into_iter()
+            .templates
+            .iter()
             .find(|item| item.id == template.id);
-        configured.as_ref().unwrap_or(template).kernel.clone()
+        if let Some(current) = configured {
+            return current.kernel.clone();
+        }
+        if template.id == default_sandbox_template() && !self.config.kernel.as_os_str().is_empty() {
+            return self.config.kernel.clone();
+        }
+        template.kernel.clone()
     }
     pub(super) async fn resolve_template(
         &self,
@@ -153,15 +161,19 @@ impl NativeSandbox {
         let template = match tokio::fs::read(&saved).await {
             Ok(bytes) => serde_json::from_slice::<TemplateConfig>(&bytes)?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                let name = if directory.join("ubuntu.ext4").exists() {
-                    Some("ubuntu-desktop")
+                if directory.join("ubuntu.ext4").exists() {
+                    self.config
+                        .templates
+                        .iter()
+                        .find(|item| item.id == "ubuntu-desktop")
+                        .cloned()
+                        .or_else(|| self.config.legacy_desktop_template())
                 } else {
-                    requested
-                };
-                self.available_templates()?
-                    .into_iter()
-                    .find(|item| name.is_none_or(|id| item.id == id))
-                    .ok_or_else(|| Error::invalid("模板不存在"))?
+                    self.available_templates()?
+                        .into_iter()
+                        .find(|item| requested.is_none_or(|id| item.id == id))
+                }
+                .ok_or_else(|| Error::invalid("模板不存在"))?
             }
             Err(error) => return Err(error.into()),
         };

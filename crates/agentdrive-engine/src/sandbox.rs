@@ -425,7 +425,16 @@ impl SandboxService {
         self.runtime
             .authorize(actor, workspace, Some(branch), Permission::Write)
             .await?;
+        let id = branch.to_string();
+        let existing = match self.driver.status(&id).await {
+            Ok(status) => Some(status),
+            Err(error) if error.code == ErrorCode::NotFound => None,
+            Err(error) => return Err(error),
+        };
         if let Some(id) = &template_id
+            && existing
+                .as_ref()
+                .is_none_or(|status| &status.template_id != id)
             && !self
                 .driver
                 .templates()
@@ -435,12 +444,6 @@ impl SandboxService {
         {
             return Err(Error::invalid("模板不存在"));
         }
-        let id = branch.to_string();
-        let existing = match self.driver.status(&id).await {
-            Ok(status) => Some(status),
-            Err(error) if error.code == ErrorCode::NotFound => None,
-            Err(error) => return Err(error),
-        };
         if let Some(status) = &existing {
             if template_id
                 .as_ref()

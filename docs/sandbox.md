@@ -128,6 +128,8 @@ AGENTDRIVE_TEST_SANDBOX_CONFIG=/absolute/path/runtime.json \
 
 已有 Sandbox 保留系统盘、模板版本、资源和助手数据。启动时按照模板 ID 查找当前部署配置中的内核位置，再根据宿主机模式选择内核；已保存的 `template.json` 中的内核路径不会限制模式切换。已经移除的模板使用保存路径所在目录查找内核。运行中的 Sandbox 在下次启动时应用变化。实际使用的内核记录在实例 `vm.json` 的 `payload.kernel` 和服务日志中。
 
+配置了 `templates` 列表时，新沙盒可以使用列表中的模板和在 rubber 中创建的自定义模板。列表中的第一项是默认模板。仅配置顶层 `image` 和 `kernel` 的旧部署仍可使用原有镜像。
+
 以下是 Linux 配置示例，全部路径使用绝对路径：
 
 ```json

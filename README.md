@@ -82,8 +82,7 @@ Use **Branch Management** (`/branches`) to create a branch from current local wo
 
 With the [Sandbox runtime configured](docs/sandbox.md), open **Sandboxes** (`/sandboxes`) or the **Sandbox** button beside a branch. Select a writable local branch and a template, then create and start the instance. The catalog lists only the current workspace’s instances, with state and branch-name filters. Templates are shared by all workspaces; the running-instance limit applies to the whole host.
 
-- **Ubuntu Desktop** includes GNOME, Chromium, Chinese and emoji fonts, a terminal, file manager and image viewer.
-- **Ubuntu Desktop + CSGClaw** adds the CSGClaw Web UI and Agent. **Open Assistant** opens the Web UI directly through rubber; VNC login is unnecessary. Configure the model account in CSGClaw, then chat to operate files and the browser.
+- **Ubuntu Desktop + CSGClaw** includes GNOME, Chromium, a file manager and the CSGClaw assistant. **Open Assistant** opens the Web UI directly through rubber; VNC login is unnecessary. Configure the model account in CSGClaw, then chat to operate files and the browser.
 - The selected branch is mounted at `/workspace`. Browser downloads go to `/workspace/Downloads`. Each instance stays attached to its original branch.
 - **Details & MCP** shows startup progress, proxy settings and one copyable MCP configuration. computer-use-linux and Playwright MCP share the Chromium shown in the desktop. This Sandbox connection provides desktop and browser tools; the rubber MCP below manages project data.
 - Stop an instance to release its running resources and keep its system disk. Delete a stopped instance to remove that disk while retaining branch files and version history. Updating a template applies to newly created instances.
