@@ -1198,29 +1198,3 @@ test('image loading stops when another file is selected and oversized images are
   await page.getByText('图片超过 20 MiB，请在 Sandbox 桌面中打开。',{exact:true}).waitFor();
   assert.deepEqual(unexpected,[]);
 });
-
-test('OpenCSG Drive connects with both endpoints entered in the form', async t => {
-  const {page} = await open(t);
-  await page.getByRole('link', {name:'OpenCSG Drive'}).click();
-  const form = page.locator('#opencsg-drive-page #connect');
-  const iam = 'https://iam.example';
-  const s3 = 'https://storage.example:9000';
-  let submitted;
-  await page.route('**/api/opencsg-drive/browse', async route => {
-    submitted = route.request().postDataJSON();
-    await route.fulfill({json:{
-      user_id:'alice', bucket:'alice', iam, s3, prefix:'', writable:true,
-      entries:[], sent_shares:[], received_shares:[], cursor:null
-    }});
-  });
-  await form.getByLabel('用户名').fill('alice');
-  await form.getByLabel('IAM 地址').fill(iam);
-  await form.getByLabel('S3 地址').fill(s3);
-  await form.getByRole('button', {name:'连接'}).click();
-  await page.locator('#opencsg-drive-page #connected').waitFor();
-  assert.equal(submitted.address, iam);
-  assert.equal(submitted.s3_address, s3);
-  const command = await page.locator('#opencsg-drive-page #command').textContent();
-  assert.ok(command.includes(iam + '/opencsg/v1/getinfo'));
-  assert.ok(command.includes(s3));
-});

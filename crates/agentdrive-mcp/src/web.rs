@@ -142,10 +142,6 @@ async fn update_settings(
 
 pub(crate) fn assets() -> Router {
     Router::new()
-        .route("/opencsg-drive", get(|| async { Html(include_str!("../dashboard/index.html")) }))
-        .route("/opencsg-drive.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../dashboard/opencsg-drive.js")) }))
-        .route("/opencsg-drive-file.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../dashboard/opencsg-drive-file.js")) }))
-        .route("/opencsg-drive.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../dashboard/opencsg-drive.css")) }))
         .route("/sandboxes", get(|| async { Html(include_str!("../dashboard/index.html")) }))
         .route("/sandboxes.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../dashboard/sandboxes.js")) }))
         .route("/custom-template.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../dashboard/custom-template.js")) }))

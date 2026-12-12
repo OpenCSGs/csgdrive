@@ -1,4 +1,3 @@
-import './opencsg-drive.js';
 import { decorateIcon, initializeIcons } from './ui.js';
 import { createSandboxesPage } from './sandboxes.js';
 import { createWorkspaceActions, createWorkspaceCreator } from './workspace-actions.js';
@@ -132,7 +131,6 @@ async function refresh(force=false, automatic=false) {
     const workspace = navigation.update(workspaces);
     $('error').hidden = !catalogError;
     if (catalogError) $('error').textContent = `远端工作区发现失败，当前显示本机记录：${catalogError.message}`;
-    if (isDrive()) { $('connection').textContent = '已连接本地服务'; return; }
     if (isSettings()) { settingsPage.setWorkspaces(workspaces, workspace); return; }
     if (location.pathname === '/sandboxes') {
       await sandboxesPage.load(workspaces.find(item => item.id === workspace) || null);
@@ -172,7 +170,7 @@ async function refresh(force=false, automatic=false) {
   } finally { if (request === generation) { loading = false; $('refresh').disabled = false; $('app').classList.remove('is-loading'); $('main-content').setAttribute('aria-busy', 'false'); } }
 }
 const workspaceActions = createWorkspaceActions({api, element, changed: async id => {
-  if (!isSettings() && !isDrive() && currentWorkspace === id) history.replaceState(null, '', '/archive');
+  if (!isSettings() && currentWorkspace === id) history.replaceState(null, '', '/archive');
   showPage();
 }});
 const workspaceCreator = createWorkspaceCreator({api, element, created:workspace => {
@@ -224,7 +222,6 @@ function showRevision(revision, triggerId) {
 }
 const workspaceView = createWorkspaceView({element, selectBranch:chooseBranch, showBranchFiles:showBranch, showRevision});
 function isArchive() { return location.pathname === '/archive' || location.pathname === '/'; }
-function isDrive() { return location.pathname === '/opencsg-drive'; }
 function isSettings() { return location.pathname === '/settings'; }
 async function refreshPage() { await refresh(); }
 function refreshAutomatically() { if (!document.hidden) void refresh(false, true); }
@@ -233,24 +230,20 @@ function clearWorkspace() {
   historyList.clear(); revisionViewer.clear(); branchFileViewer.clear(); archivePage.clear(); relationshipsView.clear(); mountsPage.clear(); branchesPage.clear(); mergesView.clear();
 }
 function showPage() {
-  const drive = isDrive();
-  $('app').classList.toggle('is-loading', !drive);
-  $('main-content').setAttribute('aria-busy', String(!drive));
+  $('app').classList.add('is-loading');
+  $('main-content').setAttribute('aria-busy', 'true');
   clearTimeout(remoteTimer);
   generation++; loading = false; snapshot = null; $('refresh').disabled = false; $('error').hidden = true;
   clearWorkspace(); sandboxesPage.clear();
   selectedBranch = new URLSearchParams(location.search).get('branch');
   const settings = isSettings(), archive = isArchive(), mounts = location.pathname === '/mounts', branches = location.pathname === '/branches', sandboxes = location.pathname === '/sandboxes';
-  $('opencsg-drive-page').hidden = !drive;
-  if (!drive) for (const dialog of $('opencsg-drive-page').querySelectorAll('dialog[open]')) dialog.close();
   $('archive-page').hidden = !archive;
-  $('history-page').hidden = drive || settings || archive || mounts || branches || sandboxes;
+  $('history-page').hidden = settings || archive || mounts || branches || sandboxes;
   $('mounts-page').hidden = !mounts; $('branches-page').hidden = !branches;
   $('settings-page').hidden = !settings;
   $('sandboxes-page').hidden = !sandboxes;
-  $('history-breadcrumb').hidden = settings || drive;
-  $('global-breadcrumb').hidden = !settings && !drive;
-  $('workspace-tools').hidden = drive;
+  $('history-breadcrumb').hidden = settings;
+  $('global-breadcrumb').hidden = !settings;
   navigation.page();
   $('view-mode').textContent = sandboxes ? '当前工作区' : mounts || branches ? '工作区管理' : '只读浏览';
   showHistoryTab();
