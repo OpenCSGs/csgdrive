@@ -1,3 +1,4 @@
+import { icon } from './ui.js';
 import { createSandboxControl } from './sandbox.js';
 import { createCommandPanel } from './commands.js';
 import { createRevisionSource } from './history.js';
@@ -6,10 +7,24 @@ import { createCollaborationPanel } from './collaboration.js';
 export function createManagementPage({api, element, container, kind, changed, onBusy = () => {}}) {
   const mounts = kind === 'mounts';
   const heading = element('div', 'page-heading management-heading'), intro = element('div');
-  intro.append(element('div', 'eyebrow', mounts ? 'LOCAL MOUNTS' : 'WORKSPACE BRANCHES'),
-    element('h1', '', mounts ? '挂载点管理' : '分支管理'),
-    element('p', '', mounts ? '选择分支和本机目录，管理 Agent 使用的工作目录。' : '从已有成果创建分支，选择本机继续工作的分支。'));
-  const locationLabel = element('span', 'location-label'); heading.append(intro, locationLabel);
+  const locationLabel = element('span', 'location-label');
+  const add = element('button', 'primary'), toggle = element('button','small-action collaboration-toggle');
+  const indicator = element('span','connection-dot');
+  const mountDialog = mounts && element('dialog','revision-dialog mount-create-dialog');
+  if (mounts) {
+    heading.classList.add('mount-heading');
+    intro.append(element('h2','','本机挂载点'), locationLabel);
+    add.id = 'mount-add'; add.type = 'button'; add.setAttribute('aria-haspopup','dialog');
+    add.append(icon('plus'),'新增挂载点');
+    add.onclick = () => openMount();
+    toggle.type = 'button'; toggle.setAttribute('aria-expanded','false'); toggle.setAttribute('aria-controls','collaboration-panel');
+    toggle.append(indicator, '自动协作', icon('chevronDown'));
+    heading.append(intro, toggle, add);
+  } else {
+    intro.append(element('div','eyebrow','WORKSPACE BRANCHES'), element('h1','','分支管理'),
+      element('p','','从已有成果创建分支，选择本机继续工作的分支。'));
+    heading.append(intro,locationLabel);
+  }
   const empty = element('div', 'empty-state'); empty.hidden = true;
   empty.append(element('h2', '', '暂无工作区'), element('p', '', '创建或同步工作区后，可以在这里管理挂载和分支。'));
   const content = element('div', 'management-content');
@@ -36,12 +51,37 @@ export function createManagementPage({api, element, container, kind, changed, on
   form.append(hint, submit); formPanel.append(formHeader, form);
   const operationHost = element('div');
   const listing = element('section', 'panel management-list');
-  listing.setAttribute('aria-label', mounts ? '本机挂载点' : '工作区分支');
-  const listHeader = element('div', 'panel-heading'), count = element('span', 'count-badge');
-  listHeader.append(element('h2', '', mounts ? '本机挂载点' : '工作区分支'), count);
-  const rows = element('div', 'management-rows'); rows.id = `${kind}-list`; listing.append(listHeader, rows);
-  content.append(operationHost, formPanel); if (!mounts) content.append(listing); container.append(heading, empty, content);
-  const collaboration = mounts && createCollaborationPanel({api, element, container:content});
+  const count = element('span', 'count-badge');
+  const rows = element('div', 'management-rows'); rows.id = `${kind}-list`;
+  const collaborationHost = element('div');
+  content.append(operationHost);
+  if (mounts) {
+    mountDialog.setAttribute('aria-labelledby','mount-create-title');
+    formHeader.firstChild.id = 'mount-create-title';
+    const cancel = element('button','secondary','取消'); cancel.type = 'button';
+    cancel.onclick = () => mountDialog.close();
+    const actions = element('div','mount-create-actions');
+    actions.append(cancel,submit); form.append(actions);
+    mountDialog.append(formPanel);
+    collaborationHost.id = 'collaboration-panel'; collaborationHost.hidden = true;
+    toggle.onclick = () => {
+      collaborationHost.hidden = !collaborationHost.hidden;
+      toggle.setAttribute('aria-expanded', String(!collaborationHost.hidden));
+    };
+    content.append(collaborationHost,mountDialog);
+  } else {
+    listing.setAttribute('aria-label','工作区分支');
+    const listHeader = element('div','panel-heading');
+    listHeader.append(element('h2','','工作区分支'),count); listing.append(listHeader,rows);
+    content.append(formPanel,listing);
+  }
+  container.append(heading, empty, content);
+  const collaboration = mounts && createCollaborationPanel({api, element, container:collaborationHost,
+    onStatus:(state,description) => {
+      indicator.dataset.state = state;
+      toggle.title = description;
+      toggle.setAttribute('aria-description',description);
+    }});
   let snapshot = null, project = null, busy = false;
   const sandboxControls = new Map();
   const source = !mounts && createRevisionSource({api, element, select:revisionInput, form, changed:updateBusy});
@@ -50,6 +90,7 @@ export function createManagementPage({api, element, container, kind, changed, on
   const automatic = () => mounts && inputs.access.value === 'read_write' && snapshot?.status.capabilities.collaboration_enabled === true
     && snapshot.status.capabilities.remote_configured && snapshot.status.capabilities.automatic_collaboration;
   function updateBusy() {
+    if (mounts) add.disabled = busy || !snapshot;
     for (const input of form.elements) input.disabled = busy || !snapshot;
     for (const button of rows.querySelectorAll('button')) button.disabled = busy || button.dataset.unavailable === 'true';
     if (snapshot && (!eligible().length || !mounts && !revisionInput.value)) submit.disabled = true;
@@ -58,6 +99,26 @@ export function createManagementPage({api, element, container, kind, changed, on
     if (!snapshot) return [];
     return snapshot.branches.filter(branch => branch.state !== 'deleted' &&
       (!mounts || automatic() || (branch.local_available ?? branch.local) && (inputs.access.value === 'read_only' || branch.owner === snapshot.status.location && branch.state === 'writable')));
+  }
+  function openMount(branchId) {
+    if (!mounts || !snapshot || busy) return;
+    inputs.path.value = '';
+    inputs.access.value = 'read_write';
+    const requested = new URLSearchParams(location.search).get('branch');
+    const fallback = requested || snapshot.status.selected_branch;
+    if (branchId) {
+      if (!eligible().some(branch => branch.id === branchId)) inputs.access.value = 'read_only';
+      const choices = eligible();
+      if (!choices.some(branch => branch.id === branchId)) return;
+      options(branchInput, choices.map(branch => [branch.id, branch.name]), branchId);
+      branchInput.value = branchId;
+    } else {
+      const choices = eligible();
+      options(branchInput, choices.map(branch => [branch.id, branch.name]), fallback);
+      branchInput.value = choices.some(branch => branch.id === fallback) ? fallback : choices[0]?.id || '';
+    }
+    inputs.path.setCustomValidity('');
+    sourceOptions(); updateBusy(); mountDialog.showModal(); inputs.path.focus();
   }
   function options(input, values, fallback) {
     const selected = input.value;
@@ -71,11 +132,12 @@ export function createManagementPage({api, element, container, kind, changed, on
     if (!snapshot) return;
     const branch = snapshot.branches.find(branch => branch.id === branchInput.value);
     if (mounts) {
-      hint.textContent = automatic()
+      hint.textContent = !branch ? '当前访问方式没有可用分支，请检查分支权限。' : automatic()
         ? '跟随所选分支，首次修改时申请写权限。'
         : inputs.access.value === 'read_only' && branch && !branch.local
         ? `只读挂载固定到保存版本 ${(branch.autosave_head || branch.formal_head).slice(0,8)}。`
-        : '目录位于当前 AgentDrive 所在机器。多个目录可以同时挂载并修改同一分支。';
+        : inputs.access.value === 'read_only' ? '只读挂载可以查看文件，无法修改内容。'
+        : '在这个目录中修改文件会更新对应分支。';
       return;
     }
     source.show(project, branch, snapshot.revisions);
@@ -86,7 +148,9 @@ export function createManagementPage({api, element, container, kind, changed, on
   }
   function link(parent, label, path, branch) {
     const anchor = element('a', 'management-link', label);
-    anchor.href = `${path}?${new URLSearchParams({workspace:project,branch})}`; parent.append(anchor);
+    const params = new URLSearchParams({workspace:project,branch});
+    if (path === '/mounts') params.set('create', '1');
+    anchor.href = `${path}?${params}`; parent.append(anchor);
   }
   function renderRows() {
     const focusId = document.activeElement?.id;
@@ -122,15 +186,40 @@ export function createManagementPage({api, element, container, kind, changed, on
   function show(data) {
     const previous = project; snapshot = data; project = data?.status.workspace.id || null;
     content.hidden = !data; empty.hidden = !!data;
+    if (mounts) {
+      heading.hidden = !data;
+      document.getElementById('relationships-panel').hidden = !data;
+      if (previous !== project) {
+        mountDialog.close(); collaborationHost.hidden = true; toggle.setAttribute('aria-expanded','false');
+      }
+    }
     if (!data) { runner.clear(); if (source) source.clear(); if (collaboration) collaboration.clear(); return; }
     if (previous !== project) { form.reset(); for (const input of Object.values(inputs)) delete input.dataset.options; }
-    locationLabel.textContent = `本机 location ${data.status.location.slice(0,8)}`;
+    if (mounts) {
+      const ready = data.status.mounts.filter(mount => mount.state === 'ready').length;
+      locationLabel.textContent = `${ready} 个已就绪`;
+      locationLabel.title = `本机节点 ${data.status.location}`;
+    } else locationLabel.textContent = `本机 location ${data.status.location.slice(0,8)}`;
     const requested = new URLSearchParams(location.search).get('branch');
     options(branchInput, eligible().map(branch => [branch.id, branch.name]), requested || data.status.selected_branch);
-    hint.textContent = mounts ? '目录位于当前 AgentDrive 所在机器。多个目录可以同时挂载并修改同一分支。' : '选择准确的来源内容；创建完成后，可以切换使用或挂载到本机目录。';
+    if (!mounts) hint.textContent = '选择准确的来源内容；创建完成后，可以切换使用或挂载到本机目录。';
     sourceOptions(); if (!mounts) renderRows(); runner.show(project); updateBusy(); if (collaboration) collaboration.show(data);
+    if (mounts && previous !== project) {
+      const url = new URL(location.href);
+      if (url.searchParams.get('create') === '1') {
+        url.searchParams.delete('create'); history.replaceState(null,'',url.pathname + url.search);
+        openMount(requested);
+      }
+    }
   }
-  function clear() { for (const control of sandboxControls.values()) control.dispose(); sandboxControls.clear(); snapshot = null; project = null; rows.replaceChildren(); form.reset(); if (source) source.clear(); if (collaboration) collaboration.clear(); runner.clear(); content.hidden = true; }
+  function clear() {
+    if (mounts) { mountDialog.close(); collaborationHost.hidden = true; toggle.setAttribute('aria-expanded','false'); }
+    for (const control of sandboxControls.values()) control.dispose();
+    sandboxControls.clear(); snapshot = null; project = null; rows.replaceChildren(); form.reset();
+    if (source) source.clear();
+    if (collaboration) collaboration.clear();
+    runner.clear(); content.hidden = true;
+  }
   form.onsubmit = event => {
     event.preventDefault(); if (busy || !snapshot) return;
     const textInput = mounts ? inputs.path : inputs.name;
@@ -139,7 +228,8 @@ export function createManagementPage({api, element, container, kind, changed, on
     if (mounts) {
       const branch = snapshot.branches.find(branch => branch.id === branchInput.value);
       const revision = inputs.access.value === 'read_only' && !branch.local ? branch.autosave_head || branch.formal_head : undefined;
-      runner.run('mount_prepare', {workspace:project, branch:branchInput.value, revision, path:inputs.path.value.trim(), access:inputs.access.value, durability:'local'}, '创建挂载点');
+      mountDialog.close();
+      runMount('mount_prepare', {workspace:project, branch:branchInput.value, revision, path:inputs.path.value.trim(), access:inputs.access.value, durability:'local'}, '创建挂载点');
     }
     else {
       const source = revisionInput.value === 'working' ? {source_branch:branchInput.value} : {source:revisionInput.value};
@@ -149,9 +239,18 @@ export function createManagementPage({api, element, container, kind, changed, on
   branchInput.onchange = sourceOptions;
   (mounts ? inputs.path : inputs.name).oninput = event => event.target.setCustomValidity('');
   if (mounts) {
-    inputs.access.onchange = () => show(snapshot);
+    inputs.access.onchange = () => {
+      options(branchInput, eligible().map(branch => [branch.id, branch.name]), snapshot.status.selected_branch);
+      sourceOptions(); updateBusy();
+    };
   }
-  const saveMount = mount => !busy && runner.run('mount_save', {mount:mount.id, expected_binding_generation:mount.generation, durability:snapshot.status.capabilities.remote_configured ? 'remote' : 'local'}, '保存挂载目录');
-  const unmountMount = mount => !busy && runner.run('mount_unmount', {mount:mount.id, generation:mount.generation}, '卸载本机目录');
-  return {show, clear, saveMount, unmountMount};
+  function runMount(tool, request, label) {
+    if (busy || !snapshot) return;
+    const pending = runner.run(tool, request, label);
+    operationHost.scrollIntoView({block:'nearest'});
+    return pending;
+  }
+  const saveMount = mount => runMount('mount_save', {mount:mount.id, expected_binding_generation:mount.generation, durability:snapshot.status.capabilities.remote_configured ? 'remote' : 'local'}, '保存挂载目录');
+  const unmountMount = mount => runMount('mount_unmount', {mount:mount.id, generation:mount.generation}, '卸载本机目录');
+  return {show, clear, openMount, saveMount, unmountMount};
 }

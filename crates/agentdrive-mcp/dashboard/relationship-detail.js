@@ -35,6 +35,9 @@ export function createRelationshipDetail({element}) {
       ['观测时间', owner.observed_ns == null ? '未知' : new Date(owner.observed_ns / 1e6).toLocaleString('zh-CN', {hour12:false})],
       ['存储版本', owner.storage_version ?? '未知']);
     section('分支记录', record);
+    const link = element('a','management-link','管理分支');
+    link.href = '/branches?' + new URLSearchParams({workspace:context.workspace,branch:branch.id});
+    content.lastChild.querySelector('h3').append(link);
     if (mount) section('挂载信息', [
       ['挂载 ID', mount.id], ['挂载目录', mount.path], ['挂载 location', mount_location], ['使用者', mount.principal],
       ['访问方式', mount.access === 'read_only' ? '只读' : '读写'], ['generation', mount.generation], ['固定版本', mount.revision ?? '跟随分支'],

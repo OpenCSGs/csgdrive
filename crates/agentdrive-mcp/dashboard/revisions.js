@@ -60,7 +60,7 @@ export function createRevisionViewer({api, element, onMerge}) {
     row.setAttribute('aria-label', `版本 ${context.revision.id.slice(0, 8)}：${context.message}，查看版本详情`);
     row.setAttribute('aria-haspopup', 'dialog'); row.setAttribute('aria-controls', dialog.id);
     row.ondblclick = () => show(context);
-    row.onclick = event => { if (event.detail === 0) show(context); };
+    row.onclick = event => { if (event.detail === 0 || event.target.closest('.revision-open')) show(context); };
   }
   function update(workspace, revisions, branches) {
     if (!dialogContext) return;

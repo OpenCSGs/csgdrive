@@ -68,6 +68,7 @@ function nodes(directory) {
    const cursor = Number(url.searchParams.get('cursor') || 0), limit = Number(url.searchParams.get('limit') || 50);
    return json({entries:entries.slice(cursor,cursor+limit),total:entries.length,next:cursor+limit<entries.length ? String(cursor+limit) : null});
   }
+  if (url.pathname.endsWith('/s3-mounts')) return json([]);
   if (url.pathname.endsWith('/files')) { const branch=branches.find(b=>url.pathname.includes(b.id));return json({version:`${branch.id}:1:1:${branch.mutation_seq}`,next:null,entries:nodes(url.searchParams.get('path'))}); }
   if (url.pathname.endsWith('/file')) { const bytes=Buffer.from(content[url.searchParams.get('path')] || ''); const offset=Number(url.searchParams.get('offset')),size=Number(url.searchParams.get('size')); return res.writeHead(200,{'Content-Type':'application/octet-stream'}).end(bytes.subarray(offset,offset+size)); }
   const name=['/archive','/dashboard','/mounts','/branches','/sandboxes','/'].includes(url.pathname) ? 'index.html' : url.pathname.slice(1);

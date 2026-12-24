@@ -1,4 +1,11 @@
 const paths = {
+  search:['M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0','m16 16 5 5'],
+  chevronDown:['m6 9 6 6 6-6'],
+  check:['m4 12 5 5L20 6'],
+  cloud:['M6 18H5a4 4 0 0 1 0-8 7 7 0 0 1 13.5-.5A4.3 4.3 0 1 1 18 18H6Z'],
+  save:['M4 3h13l4 4v14H3V3h1','M7 3v6h9V3M7 21v-7h10v7'],
+  merge:['M6 8v8m0-8a3 3 0 1 0 0-6 3 3 0 0 0 0 6m0 14a3 3 0 1 0 0-6 3 3 0 0 0 0 6M18 16a9 9 0 0 0-9-9','M18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6'],
+  filter:['M3 5h18l-7 8v6l-4 2v-8z'],
   plus:['M12 5v14','M5 12h14'],
   archive:['M4 4h16v4H4z','M5 8v12h14V8','M9 12h6'],
   branch:['M6 3v12','M18 6v3a6 6 0 0 1-6 6H6','M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6','M18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6'],
@@ -35,7 +42,7 @@ export function icon(name) {
 }
 
 export function decorateIcon(node, className, text) {
-  const names = {'branch-symbol':'branch','archive-branch-symbol':'branch','sandbox-template-icon':'box','revision-dialog-close':'close','workspace-delete-button':'trash'};
+  const names = {'search-icon':'search','filter-icon':'filter','branch-symbol':'branch','archive-branch-symbol':'branch','sandbox-template-icon':'box','revision-dialog-close':'close','workspace-delete-button':'trash'};
   const name = className?.split(' ').map(value => names[value]).find(Boolean);
   if (name) node.replaceChildren(icon(name));
   else if (className?.split(' ').includes('file-symbol')) node.replaceChildren(icon(text === '▰' || text === '▸' ? 'folder' : 'file'));

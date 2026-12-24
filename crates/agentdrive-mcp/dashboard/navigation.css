@@ -69,10 +69,6 @@
   .workspace-brand { padding:0 12px; }
   .workspace-brand .brand { font-size:15px; }
   .workspace-menu .nav-link { padding:10px 8px; gap:8px; }
-  .app .panels,.app .archive-workspace { grid-template-columns:1fr; }
-  .app .archive-branches { border-right:0; border-bottom:1px solid var(--line); }
-  .app .archive-branch-list { display:flex; gap:8px; max-height:180px; overflow:auto; }
-  .app .archive-branch { flex:0 0 180px; }
 }
 @media(max-width:900px) {
   .app,.app.workspaces-collapsed { --workspace-width:56px; --menu-width:0px; }
@@ -92,7 +88,6 @@
   .app .topbar { padding:0 16px; height:56px; }
   .app #page-name,.app #page-divider,.app #view-mode,.app .topbar-right #updated { display:none; }
   .app .content { padding:24px 16px 32px; }
-  .app .panels { grid-template-columns:1fr; }
 }
 
 .workspace-create-button { display:flex; align-items:center; justify-content:center; gap:8px; min-height:38px; margin:0 12px 12px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--paper); color:var(--ink); font:inherit; font-size:12px; }

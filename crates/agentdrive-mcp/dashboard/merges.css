@@ -1,6 +1,3 @@
-.history-tabs { display:flex; gap:6px; border-bottom:1px solid var(--line); margin-bottom:20px; }
-.history-tabs button { border:0; border-bottom:3px solid transparent; background:transparent; color:var(--muted); padding:12px 22px; font-weight:600; }
-.history-tabs button[aria-selected="true"] { color:var(--green); border-bottom-color:var(--green); }
 .merge-heading,.merge-filters { padding:22px 24px 0; }
 .merge-heading { display:flex; justify-content:space-between; }
 .merge-heading h2 { display:flex; gap:10px; align-items:center; margin:0; font-size:16px; }
@@ -83,7 +80,6 @@
   .merge-table td:not(:first-child) > :first-child { grid-row:1; }
 }
 @media(max-width:550px) {
-  .history-tabs button { padding:12px 14px; }
   .merge-heading,.merge-filters { padding:18px 16px 0; }
   .merge-filter-main,.merge-filter-fields { grid-template-columns:1fr; }
   .merge-list-status,.merge-revision-filter { margin:14px 16px; }

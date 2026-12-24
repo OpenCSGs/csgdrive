@@ -13,13 +13,13 @@ export function createBranchFileViewer({api, element}) {
   const browser = createFileBrowser({api, element, container});
   let context = null;
   function clear(restoreFocus = false) {
-    const trigger = context && document.getElementById(`branch-${context.branch.id}`);
+    const trigger = context && document.getElementById(context.triggerId);
     context = null; browser.clear();
     if (dialog.open) dialog.close();
     if (restoreFocus) trigger?.focus();
   }
-  function show(workspace, branch) {
-    clear(); context = {workspace, branch}; subtitle.textContent = `${branch.name} · 当前文件`;
+  function show(workspace, branch, triggerId) {
+    clear(); context = {workspace, branch, triggerId}; subtitle.textContent = `${branch.name} · 当前文件`;
     dialog.showModal(); dialog.scrollTop = 0; browser.show(workspace, branch);
   }
   function update(workspace, branches) {

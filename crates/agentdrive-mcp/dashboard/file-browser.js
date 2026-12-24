@@ -1,11 +1,17 @@
+import { icon } from './ui.js';
 import { renderDocument } from './file-preview.js';
 
-export function createFileBrowser({api, element, container, onNavigate, onMounts}) {
+export function createFileBrowser({api, element, container, directoryHost, onNavigate, onMounts}) {
   const body = element('section', 'branch-files-body');
   const toolbar = element('div', 'branch-files-toolbar');
   const refresh = element('button', 'secondary', '刷新文件'); refresh.type = 'button';
   const directory = element('nav', 'branch-directory'); directory.setAttribute('aria-label', '目录路径');
-  toolbar.append(directory, refresh);
+  const count = element('span', 'count-badge', '0');
+  if (directoryHost) {
+    directoryHost.append(directory);
+    refresh.replaceChildren(icon('refresh')); refresh.title = '刷新文件'; refresh.setAttribute('aria-label', '刷新文件');
+    toolbar.append(element('h2', '', '文件'), count, refresh);
+  } else toolbar.append(directory, refresh);
   const status = element('p', 'changes-status'); status.setAttribute('role', 'status');
   const mountPolicy = element('p', 'changes-status'); mountPolicy.hidden = true;
   const layout = element('div', 'changes-layout');
@@ -15,9 +21,14 @@ export function createFileBrowser({api, element, container, onNavigate, onMounts
   const filter = element('input', 'file-filter'); filter.type = 'search'; filter.placeholder = '筛选当前目录'; filter.setAttribute('aria-label', '筛选已载入的当前目录文件');
   const hiddenLabel = element('label', 'hidden-files-toggle');
   const hiddenFiles = element('input'); hiddenFiles.type = 'checkbox'; hiddenLabel.append(hiddenFiles, document.createTextNode('显示隐藏文件'));
-  sidebar.append(filter, hiddenLabel, list, more);
+  const filterLabel = element('label','search-field');
+  filterLabel.append(icon('search'),filter);
+  if (directoryHost) sidebar.append(toolbar, filterLabel, list, more, hiddenLabel);
+  else sidebar.append(filter, hiddenLabel, list, more);
   const preview = element('div', 'diff-preview branch-file-preview'); preview.setAttribute('aria-live', 'polite');
-  layout.append(sidebar, preview); body.append(toolbar, mountPolicy, status, layout); container.append(body);
+  layout.append(sidebar, preview);
+  if (!directoryHost) body.append(toolbar);
+  body.append(mountPolicy, status, layout); container.append(body);
   let context = null, path = '/', version = null, cursor = null, request = null, fileRequest = null, selected = null, changed = false, entries = [];
   let previewPath = null, previewMode = 'reading', loadedPages = 0, restoreSelection = null;
   let imageURL = null, mountRequest = null;
@@ -48,8 +59,13 @@ export function createFileBrowser({api, element, container, onNavigate, onMounts
     return lines.join('\n');
   }
   function metadata(entry) {
-    preview.replaceChildren(element('h3', 'branch-file-path', entry.path),
-      element('p', 'diff-metadata', `${entry.inode.size.toLocaleString()} 字节 · ${entry.dirty ? '当前工作内容' : '本机已保存'}`));
+    const heading = element('div','preview-heading');
+    const title = element('h3','branch-file-path',entry.path);
+    title.title = entry.path;
+    const bytes = entry.inode.size.toLocaleString() + ' 字节';
+    const saved = entry.dirty ? '当前工作内容' : '本机已保存';
+    heading.append(title,element('p','diff-metadata', directoryHost && !entry.dirty ? bytes : `${bytes} · ${saved}`));
+    preview.replaceChildren(heading); preview.scrollTop = 0;
   }
   async function viewImage(entry, current, type) {
     metadata(entry);
@@ -117,7 +133,10 @@ export function createFileBrowser({api, element, container, onNavigate, onMounts
         const raw = element('button', 'preview-mode', '源码'); raw.type = 'button'; raw.setAttribute('aria-pressed','false');
         const toggle = value => { previewMode = value ? 'reading' : 'source'; document.hidden = !value; source.hidden = value; reading.classList.toggle('active',value); raw.classList.toggle('active',!value); reading.setAttribute('aria-pressed',String(value)); raw.setAttribute('aria-pressed',String(!value)); };
         reading.onclick = () => toggle(true); raw.onclick = () => toggle(false); switcher.append(reading, raw);
-        toggle(previewMode === 'reading'); preview.append(switcher, document);
+        toggle(previewMode === 'reading');
+        if (directoryHost) preview.firstChild.append(switcher);
+        else preview.append(switcher);
+        preview.append(document);
       }
       preview.append(source);
       const navigation = element('div', 'branch-file-navigation');
@@ -140,22 +159,29 @@ export function createFileBrowser({api, element, container, onNavigate, onMounts
     for (const entry of visible) {
       const isDirectory = entry.inode.kind === 'directory';
       const button = element('button', 'changed-file branch-file'); button.type = 'button'; button.setAttribute('aria-pressed','false'); button.dataset.path = entry.path;
-      const icon = element('span', `file-symbol ${isDirectory ? 'folder' : 'document'}`, isDirectory ? '▰' : /\.(md|txt|markdown)$/i.test(entry.path) ? 'Aa' : /\.(csv|json)$/i.test(entry.path) ? '{}' : '≡'); icon.setAttribute('aria-hidden','true');
-      button.append(icon, element('span', 'changed-path', entry.path.split('/').at(-1)));
-      button.title = isDirectory ? '打开目录' : `${entry.inode.size.toLocaleString()} 字节`;
+      const symbol = element('span', `file-symbol ${isDirectory ? 'folder' : 'document'}`, isDirectory ? '▰' : /\.(md|txt|markdown)$/i.test(entry.path) ? 'Aa' : /\.(csv|json)$/i.test(entry.path) ? '{}' : '≡'); symbol.setAttribute('aria-hidden','true');
+      button.append(symbol, element('span', 'changed-path', entry.path.split('/').at(-1)));
+      if (isDirectory && directoryHost) button.append(icon('chevronRight'));
+      button.title = isDirectory ? entry.path : `${entry.path} · ${entry.inode.size.toLocaleString()} 字节`;
       button.onclick = isDirectory ? () => navigate(entry.path) : () => view(entry, button);
       list.append(button);
       if (!isDirectory) files.push({entry,button});
       if (!isDirectory && entry.path === previousPath) { selected = button; button.classList.add('active'); button.setAttribute('aria-pressed','true'); }
     }
-    status.textContent = changed ? '分支内容已更新，可点击“刷新文件”读取最新内容。' : `已载入 ${entries.length} 项 · 显示 ${visible.length} 项${cursor ? ' · 还有更多文件' : ''}`;
+    count.textContent = visible.length + (cursor ? '+' : '');
+    count.title = `已载入 ${entries.length} 项 · 显示 ${visible.length} 项`;
+    status.textContent = directoryHost && !changed ? '' : changed ? '分支内容已更新，可点击“刷新文件”读取最新内容。' : `已载入 ${entries.length} 项 · 显示 ${visible.length} 项${cursor ? ' · 还有更多文件' : ''}`;
     if (restoreSelection && cursor && loadedPages < restoreSelection.pages && !selected) return;
     if (selected && restoreSelection) view(files.find(({entry}) => entry.path === previousPath).entry, selected);
     else if (!selected && files.length) { const first = files.find(({entry}) => /\/readme\.md$/i.test(entry.path)) || files.find(({entry}) => /\.(md|txt|json|csv|py)$/i.test(entry.path)) || files[0]; view(first.entry, first.button); }
     else if (!selected) {
       fileRequest?.abort();
       releaseImage();
-      preview.replaceChildren(element('p', 'changes-status', entries.length ? visible.length ? '选择目录浏览其中的文件。' : '没有符合筛选条件的文件，可调整筛选或显示隐藏文件。' : '此目录为空。'));
+      const message = entries.length ? visible.length ? '选择目录浏览其中的文件。' : '没有符合筛选条件的文件，可调整筛选或显示隐藏文件。' : '此目录为空。';
+      const placeholder = element('div','file-placeholder');
+      placeholder.append(icon('folder'), element('p', 'changes-status', message));
+      if (!entries.length && directoryHost) placeholder.append(element('small','','在工作目录中添加文件后，点击“刷新文件”。'));
+      preview.replaceChildren(placeholder);
     }
   }
   async function page(append = false) {
@@ -222,7 +248,7 @@ export function createFileBrowser({api, element, container, onNavigate, onMounts
     releaseImage();
     if (latest) { version = null; changed = false; refreshMountPolicy(); }
     renderDirectory(); onNavigate?.(path);
-    list.replaceChildren(); preview.replaceChildren(); more.hidden = true; status.textContent = '正在读取目录…'; page();
+    count.textContent = '0'; list.replaceChildren(); preview.replaceChildren(); more.hidden = true; status.textContent = '正在读取目录…'; page();
   }
   function show(workspace, branch, destination = '/') {
     clear(); context = {workspace, branch}; navigate(destination, true);
@@ -232,7 +258,7 @@ export function createFileBrowser({api, element, container, onNavigate, onMounts
     const branch = branches.find(value => value.id === context.branch.id && value.state !== 'deleted');
     if (workspace !== context.workspace || !branch) { clear(); return; }
     const expected = `${branch.id}:${branch.authority_epoch}:${branch.generation}:${branch.mutation_seq}`;
-    if (version && expected !== version) { changed = true; status.textContent = '分支内容已更新，可点击“刷新文件”读取最新内容。'; }
+    if (version && expected !== version && !changed) { changed = true; status.textContent = '分支内容已更新，可点击“刷新文件”读取最新内容。'; }
   }
   filter.oninput = renderEntries; hiddenFiles.onchange = renderEntries;
   refresh.onclick = () => navigate(path, true); more.onclick = () => page(true);

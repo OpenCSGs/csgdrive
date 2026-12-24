@@ -2,6 +2,21 @@ export function createWorkspaceView({element, selectBranch, showRevision, showBr
   const short = id => id?.slice(0, 8) || '—';
   const kinds = {commit:'Commit', autosave:'自动保存', checkpoint:'检查点', candidate:'合并候选'};
 
+  const tree = document.getElementById('branch-tree');
+  const search = document.getElementById('tree-search');
+  const noMatches = element('p', 'panel-empty', '没有匹配的分支');
+  function filter() {
+    const query = search.value.trim().toLocaleLowerCase();
+    const items = [...tree.querySelectorAll('.branch-item')];
+    // Keep the path to every match visible, including the fork it came from.
+    for (const item of items.reverse()) {
+      const match = item.querySelector(':scope > .branch-button .branch-name').textContent.toLocaleLowerCase().includes(query);
+      item.hidden = !match && !item.querySelector('.branch-item:not([hidden])');
+    }
+    for (const fork of tree.querySelectorAll('.origin-fork')) fork.hidden = !fork.querySelector('.branch-item:not([hidden])');
+    noMatches.hidden = !items.length || !!tree.querySelector('.branch-item:not([hidden])');
+  }
+  search.oninput = filter;
   function render(snapshot, selectedBranch) {
     const {status, revisions, origins} = snapshot;
     const branches = new Map(snapshot.branches.map(branch => [branch.id, branch]));
@@ -25,18 +40,20 @@ export function createWorkspaceView({element, selectBranch, showRevision, showBr
       if (!children.has(parent)) children.set(parent, []);
       children.get(parent).push(branches.get(id));
     }
-    const tree = document.getElementById('branch-tree'); tree.replaceChildren();
+    const scroll = tree.scrollTop;
+    tree.replaceChildren();
     const seen = new Set();
-    function sourceNode(origin, id) {
+    function sourceNode(origin, id, label = '来源') {
       const revision = revisionById.get(origin.revision);
       const node = element('div', 'origin-node');
       const dot = element('span', 'origin-dot'); dot.setAttribute('aria-hidden', 'true');
       const copy = element('div', 'origin-copy');
-      const button = element('button', 'origin-revision', `${kinds[revision?.kind] || '版本'} ${short(origin.revision)}`);
-      button.id = id; button.type = 'button'; button.title = origin.revision;
+      const button = element('button', 'origin-revision', `${label} · ${short(origin.revision)}`);
+      button.id = id; button.type = 'button'; button.title = [kinds[revision?.kind], origin.revision, revision?.message].filter(Boolean).join(' · ');
       button.disabled = !origin.revision_available || !revision;
       button.onclick = () => showRevision(revision, id);
-      copy.append(button, element('span', 'origin-message', revision ? revision.message || '从此版本创建分支' : '来源版本记录不可用'));
+      copy.append(button);
+      if (button.disabled) copy.append(element('span', 'origin-message', '记录不可用'));
       node.append(dot, copy); return node;
     }
     function group(items) {
@@ -47,8 +64,8 @@ export function createWorkspaceView({element, selectBranch, showRevision, showBr
         const item = element('li', 'branch-item');
         const origin = originById.get(branch.id);
         if (origin && !visible.has(origin.source_branch)) {
-          const label = origin.workspace_root ? '工作区初始版本' : origin.source_branch ? `来源分支 ${short(origin.source_branch)} · 记录不可用` : '来源版本';
-          item.append(element('div', 'origin-caption', label), sourceNode(origin, `origin-root-${branch.id}`));
+          const label = origin.workspace_root ? '初始版本' : origin.source_branch ? `来源分支 ${short(origin.source_branch)} · 记录不可用` : '来源版本';
+          item.append(sourceNode(origin, `origin-root-${branch.id}`, label));
         }
         const button = element('button', `branch-button${branch.id === selectedBranch ? ' selected' : ''}`);
         button.id = `branch-${branch.id}`; button.type = 'button'; button.setAttribute('aria-pressed', String(branch.id === selectedBranch));
@@ -59,7 +76,8 @@ export function createWorkspaceView({element, selectBranch, showRevision, showBr
         copy.append(element('span', 'branch-name', branch.name));
         const badges = element('span', 'branch-badges');
         const location = element('span', 'default-mark', branch.state === 'available' ? '可接续' : branch.owner === status.location ? '本机' : `其他节点 ${short(branch.owner)}`);
-        location.title = `${branch.state === 'available' ? '最近写入 location' : 'location'}：${branch.owner}`; badges.append(location);
+        location.title = branch.owner;
+        if (branch.id !== status.selected_branch || branch.owner !== status.location || branch.state === 'available') badges.append(location);
         if (branch.id === status.selected_branch) {
           const badge = element('span', 'default-mark', '本机默认'); badge.title = '未指定分支时的本机选择'; badges.append(badge);
         }
@@ -90,6 +108,7 @@ export function createWorkspaceView({element, selectBranch, showRevision, showBr
     tree.append(group(children.get(null) || []));
     const remaining = [...visible].filter(id => !seen.has(id)).map(id => branches.get(id));
     if (remaining.length) tree.append(group(remaining));
+    tree.append(noMatches); filter(); tree.scrollTop = scroll;
     if (!visible.size) tree.append(element('p', 'panel-empty', '暂无工作分支。'));
 
   }

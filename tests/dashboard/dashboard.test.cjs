@@ -123,7 +123,7 @@ async function open(t, data = fixture(), target = '/dashboard') {
     } else await route.fulfill({status:404, json:{error:{message:'Unknown test endpoint'}}});
   });
   await page.goto(endpoint+target);
-  await page.locator(target.startsWith('/archive') ? '.archive-branch[data-branch="feature"]' : target.startsWith('/mounts') ? '#mount-create-form' : target.startsWith('/branches') ? '#branch-create-form' : '#branch-feature').waitFor();
+  await page.locator(target.startsWith('/archive') ? '.branch-picker' : target.startsWith('/mounts') ? '#mount-add' : target.startsWith('/branches') ? '#branch-create-form' : '#branch-feature').waitFor();
   await page.waitForFunction(() => !document.querySelector('#refresh').disabled);
   return {page, data, requests, commands, branch:data.status.branches[1]};
 }
@@ -371,12 +371,14 @@ test('archive opens branch contents directly, preserves the mounted selection, a
   assert.equal(await page.locator('#history-page').isVisible(),false);
   assert.equal(await page.locator('#archive-page .branch-file-path').textContent(),'/note.txt');
   assert.equal(requests.filter(url => url.pathname === '/api/workspaces/workspace').length,0);
+  await page.locator('.branch-picker').click();
   await page.locator('.archive-branch[data-branch="main"]').click();
   await page.locator('#archive-page .branch-file-content').waitFor();
   assert.equal(new URL(page.url()).searchParams.get('branch'),'main');
   assert.equal(data.status.selected_branch,'feature');
   assert(requests.every(url => !url.pathname.includes('/mcp')));
   assert.equal(await page.locator('.archive-branch-header h2').textContent(),'main');
+  await page.locator('.branch-picker').click();
   await page.locator('.archive-branch[data-branch="feature"]').click();
   await page.locator('.archive-history-link').click();
   await page.waitForFunction(() => document.querySelector('#history-title')?.textContent === 'feature');
@@ -400,6 +402,7 @@ test('archive shows the selected S3 branch write mode and its mount aliases', as
   await archive.getByText('2 个挂载已绑定').waitFor();
   await archive.getByText('desktop-a · desktop-b').waitFor();
   await archive.getByText(/最后一次成功写入/).waitFor();
+  await archive.locator('.branch-picker').click();
   await archive.locator('[data-branch="main"]').click();
   await archive.getByText(/当前写入方为 owner/).waitFor();
   assert.equal(await archive.getByText(/最后一次成功写入/).count(), 0);
@@ -466,7 +469,7 @@ test('archive clears stale content when switching projects and shows empty and f
   await page.locator('#refresh').click();
   await page.waitForFunction(()=>document.querySelector('#workspace-list').children.length === 2 && !document.querySelector('#refresh').disabled);
   await page.locator('[data-workspace=second]').click();
-  await page.getByText('还没有可以浏览的项目',{exact:true}).waitFor();
+  await page.getByText('暂无可浏览的分支',{exact:true}).waitFor();
   assert.equal(await page.locator('#archive-page .branch-file-content').count(),0);
   await page.route('**/api/workspaces/second/archive',route => route.fulfill({status:503,json:{error:{message:'Storage unavailable'}}}));
   await page.locator('#refresh').click();
@@ -569,7 +572,7 @@ test('switching archive branches discards delayed directory and file responses',
     assert.equal(new URL(page.url()).searchParams.get('branch'),'main');
   }
   for (const kind of ['files','file']) {
-    await main.click(); await checkMain();
+    await archive.locator('.branch-picker').click(); await main.click(); await checkMain();
     let release, started, completed;
     const blocked = new Promise(resolve=>{release=resolve;});
     const pending = new Promise(resolve=>{started=resolve;});
@@ -581,8 +584,8 @@ test('switching archive branches discards delayed directory and file responses',
       completed();
     });
     t.after(()=>release());
-    await feature.click(); await pending;
-    await main.click(); await checkMain();
+    await archive.locator('.branch-picker').click(); await feature.click(); await pending;
+    await archive.locator('.branch-picker').click(); await main.click(); await checkMain();
     release(); await done;
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await checkMain();
@@ -697,6 +700,7 @@ test('relationships clear old rows and report query failures without hiding bran
   await page.waitForFunction(() => document.querySelector('#relationship-status').textContent.includes('查询失败'));
   assert.equal(await page.locator('#relationship-list tr').count(),0);
   assert.equal(await page.locator('#relationship-more').isVisible(),false);
+  await page.locator('#mount-add').click();
   assert.equal(await page.locator('#mount-create-form').isVisible(),true);
 });
 
@@ -760,9 +764,11 @@ test('management navigation isolates relationship queries and preserves forms du
   await page.locator('#mounts-nav').click();
   await page.locator('#relationship-list tr').first().waitFor();
   assert.equal(await page.locator('#history-page').isVisible(), false);
+  await page.locator('#mount-add').click();
   await page.locator('#mounts-path').fill('/projects/new directory');
   await refresh(page);
   assert.equal(await page.locator('#mounts-path').inputValue(), '/projects/new directory');
+  await page.keyboard.press('Escape');
   await page.locator('#relationship-search').fill('feat/test');
   await page.locator('#relationship-mounted').selectOption('false');
   await page.locator('#relationships-panel').getByRole('button',{name:'查询',exact:true}).click();
@@ -844,6 +850,7 @@ test('mount page creates, saves and unmounts a directory with the observed gener
     return route.fulfill({json:completedOperation(tool,input,{kind:'updated'})});
   };
   const {page,commands} = await open(t,data,'/mounts');
+  await page.locator('#mount-add').click();
   await page.locator('#mounts-path').fill('/projects/example');
   await page.locator('#mount-create-form').getByRole('button',{name:'创建挂载点'}).click();
   await page.locator('#relationship-list [data-mount="new-mount"]').waitFor();
@@ -853,6 +860,13 @@ test('mount page creates, saves and unmounts a directory with the observed gener
   await page.getByText('远端已确认',{exact:true}).waitFor();
   assert.deepEqual(commands[1].input.request,{mount:'new-mount',expected_binding_generation:7,durability:'remote'});
   await page.locator('#unmount-new-mount').click();
+  const confirmation = page.getByRole('dialog',{name:'卸载本机目录？'});
+  assert.match(await confirmation.textContent(), /projects\/example/);
+  assert.equal(commands.length,2);
+  await confirmation.getByRole('button',{name:'取消'}).click();
+  assert.equal(commands.length,2);
+  await page.locator('#unmount-new-mount').click();
+  await confirmation.getByRole('button',{name:'确认卸载'}).click();
   await page.waitForFunction(() => !document.querySelector('#relationship-list [data-mount="new-mount"]'));
   assert.deepEqual(commands[2].input.request,{mount:'new-mount',generation:7});
 });
@@ -972,6 +986,7 @@ test('read-only mounts of a transferred branch pin its current published revisio
   branch.autosave_head=null; branch.formal_head='remote-current';
   data.command=(route,tool,input)=>route.fulfill({json:completedOperation(tool,input,{kind:'updated'},true)});
   const {page,commands} = await open(t,data,'/mounts');
+  await page.locator('#mount-add').click();
   await page.locator('#mounts-access').selectOption('read_only');
   await page.locator('#mounts-branch').selectOption('feature');
   await page.locator('#mounts-path').fill('/workspace/reference');
@@ -1031,6 +1046,7 @@ test('automatic mount creation selects another location branch without acquiring
   const {page,commands} = await open(t,data,'/mounts');
   assert.equal(await page.locator('#mounts-branch option[value="remote-shared"]').count(),1);
   assert.equal(await page.locator('#mounts-automatic').count(),0);
+  await page.locator('#mount-add').click();
   await page.locator('#mounts-branch').selectOption('remote-shared');
   await page.locator('#mounts-path').fill('/workspace/another-location');
   await page.locator('#mount-create-form').getByRole('button',{name:'创建挂载点'}).click();
@@ -1044,6 +1060,7 @@ test('automatic mount creation selects another location branch without acquiring
 
 test('automatic mount creation requires configured remote storage', async t => {
   const {page} = await open(t,fixture(),'/mounts');
+  await page.getByRole('button',{name:'自动协作'}).click();
   assert.equal(await page.locator('#collaboration-global-state').textContent(),'全局已开启');
   assert.match(await page.getByRole('region',{name:'自动协作'}).textContent(),/配置远程存储后/);
   assert.equal(await page.getByRole('link',{name:'查看全局设置'}).getAttribute('href'),'/settings');
@@ -1052,6 +1069,7 @@ test('automatic mount creation requires configured remote storage', async t => {
 test('collaboration shows remote confirmation and the published writer', async t => {
   const data = collaborativeFixture();
   const {page} = await open(t,data,'/mounts');
+  await page.getByRole('button',{name:'自动协作'}).click();
   const panel = page.getByRole('region',{name:'自动协作'});
   await panel.getByText('持有写权限',{exact:true}).waitFor();
   Object.assign(data.collaboration[0],{phase:'saving'});
@@ -1065,6 +1083,7 @@ test('collaboration links to the recovery branch while the local view is updatin
   const data = collaborativeFixture();
   data.collaboration[0].phase = 'switching'; data.collaboration[0].recovery_branch = 'recovery-branch';
   const {page} = await open(t,data,'/mounts');
+  await page.getByRole('button',{name:'自动协作'}).click();
   const panel = page.getByRole('region',{name:'自动协作'});
   await panel.getByText('等待切换恢复分支',{exact:true}).waitFor();
   assert.match(await panel.textContent(),/原分支写权限已失效/);
@@ -1076,6 +1095,7 @@ test('available branches display unoccupied write authority in the relationship 
   data.branches[1].state = 'available';
   data.collaboration[0].phase = 'following'; data.collaboration[0].writer = null;
   const {page} = await open(t,data,'/mounts');
+  await page.getByRole('button',{name:'自动协作'}).click();
   await page.getByText('跟随远端更新',{exact:true}).waitFor();
   const row = page.locator('#relationship-list tr[data-branch="feature"]');
   assert.match(await row.textContent(),/写权限可领取/);
@@ -1086,6 +1106,7 @@ test('collaboration does not present unknown transition authority as available',
   const data = collaborativeFixture(); data.branches[1].state = 'available';
   data.collaboration[0].phase = 'saving'; data.collaboration[0].writer = null;
   const {page} = await open(t,data,'/mounts');
+  await page.getByRole('button',{name:'自动协作'}).click();
   await page.getByText('等待权限确认',{exact:true}).waitFor();
   assert.equal(await page.getByRole('region',{name:'自动协作'}).getByText('可接续',{exact:true}).count(),0);
 });
@@ -1096,6 +1117,7 @@ test('disabled collaboration links to settings and offers local branches', async
   const remote = {...data.branches[0],id:'remote-shared',name:'shared',owner:'other-location',local:false,local_available:false,state:'available'};
   data.branches.push(remote);
   const {page} = await open(t,data,'/mounts');
+  await page.getByRole('button',{name:'自动协作'}).click();
   await page.getByText('自动协作未启用',{exact:true}).waitFor();
   assert.equal(await page.locator('#collaboration-global-state').textContent(),'全局已关闭');
   assert.equal(await page.getByRole('link',{name:'查看全局设置'}).getAttribute('href'),'/settings');
@@ -1197,4 +1219,109 @@ test('image loading stops when another file is selected and oversized images are
   await page.locator('.branch-file[data-path="/oversized.png"]').click();
   await page.getByText('图片超过 20 MiB，请在 Sandbox 桌面中打开。',{exact:true}).waitFor();
   assert.deepEqual(unexpected,[]);
+});
+
+test('archive branch menu follows the picker across window and sidebar changes', async t => {
+  const {page} = await open(t, fixture(), '/archive');
+  const picker = page.locator('.branch-picker');
+  const panel = page.locator('#archive-branches');
+  const checkPosition = async () => {
+    await panel.waitFor();
+    const button = await picker.boundingBox();
+    const menu = await panel.boundingBox();
+    const gap = menu.y - (button.y + button.height);
+    assert(Math.abs(menu.x - button.x) <= 1, `menu starts at ${menu.x}, picker at ${button.x}`);
+    assert(gap >= 0 && gap <= 12, `gap below picker: ${gap}`);
+    assert(menu.x + menu.width <= page.viewportSize().width);
+  };
+  await page.setViewportSize({width:1440, height:900});
+  await picker.click();
+  await checkPosition();
+  await page.keyboard.press('Escape');
+  await page.locator('#workspace-toggle').click();
+  await picker.click();
+  await checkPosition();
+  await page.setViewportSize({width:390, height:844});
+  await checkPosition();
+});
+
+test('desktop navigation places the files, the selected history and the mount list in the first viewport', async t => {
+  const {page, commands} = await open(t, fixture(), '/archive');
+  await page.setViewportSize({width:1250,height:790});
+  const inView = async selector => {
+    const item = page.locator(selector).first();
+    await item.waitFor();
+    const rect = await item.boundingBox();
+    assert(rect.y >= 0 && rect.y + rect.height <= 790 && rect.x >= 0 && rect.x + rect.width <= 1250,selector);
+    return rect;
+  };
+  const file = await inView('#archive-page .branch-file');
+  const preview = await inView('#archive-page .branch-file-content');
+  assert(file.x + file.width <= preview.x);
+  await inView('.archive-states');
+  await page.locator('.branch-picker').click();
+  await page.locator('.archive-branch-search').fill('mai');
+  assert.equal(await page.locator('.archive-branch:visible').count(),1);
+  await page.locator('.archive-branch:visible').press('Escape');
+  assert.equal(await page.locator('.archive-branches').isVisible(),false);
+  assert.equal(await page.locator('.archive-branch-header h2').textContent(),'feature');
+  await page.locator('.archive-history-link').click();
+  const branch = await inView('#branch-feature');
+  const row = await inView('#revision-child-autosave');
+  assert(branch.x + branch.width <= row.x);
+  await page.locator('#branch-preview').click();
+  await page.locator('#branch-files-dialog .branch-file-content').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.revision-open').first().click();
+  await page.locator('#revision-dialog .diff-path').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#mounts-nav').click();
+  await inView('#relationship-list tr');
+  assert.equal(await page.locator('#mount-create-form').isVisible(),false);
+  await page.locator('#attach-main').click();
+  assert.equal(await page.locator('#mounts-branch').inputValue(),'main');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(commands,[]);
+});
+
+test('branch search retains ancestry and version search stays scoped to the current branch', async t => {
+  const {page,requests} = await open(t);
+  await page.locator('#tree-search').fill('fea');
+  assert.deepEqual(await page.locator('.branch-button:visible .branch-name').allTextContents(), ['main','feature']);
+  await refresh(page);
+  assert.equal(await page.locator('#branch-empty').isVisible(),false);
+  await page.locator('#branch-main').click();
+  await page.locator('#revision-initial').waitFor();
+  const search = page.locator('#history-search');
+  await search.fill('parent');
+  await page.locator('#revision-initial').waitFor({state:'detached'});
+  await page.locator('#revision-parent-commit').waitFor();
+  assert.equal(requests.filter(url=>url.pathname.endsWith('/history')).at(-1).searchParams.get('search'),'parent');
+  await search.fill('zzz');
+  await page.getByText('没有匹配的版本。',{exact:true}).waitFor();
+  await page.locator('#branch-feature').click();
+  await page.locator('#revision-child-autosave').waitFor();
+  assert.equal(await search.inputValue(),'');
+});
+
+test('mount shortcut opens the selected branch filter and mount drafts survive automatic refresh', async t => {
+  const {page,requests,commands} = await open(t,fixture(),'/archive');
+  await page.locator('.archive-mount-link').click();
+  await page.locator('#relationship-list tr').first().waitFor();
+  assert.equal(await page.locator('#relationship-branch').inputValue(),'feature');
+  assert.equal(requests.filter(url=>url.pathname.endsWith('/relationships')).at(-1).searchParams.get('branch'),'feature');
+  await page.locator('#mount-add').click();
+  await page.locator('#mounts-path').fill('/projects/a');
+  await refresh(page);
+  assert.equal(await page.locator('#mounts-path').inputValue(),'/projects/a');
+  await page.keyboard.press('Escape');
+  await page.locator('#branches-nav').click();
+  await page.locator('#branches-list [data-branch="main"]').getByText('挂载到目录').click();
+  await page.locator('#mount-create-form').waitFor();
+  assert.equal(await page.locator('#mounts-branch').inputValue(),'main');
+  assert.equal(await page.locator('#mounts-path').inputValue(),'');
+  await page.keyboard.press('Escape');
+  await refresh(page);
+  assert.equal(await page.locator('#mount-create-form').isVisible(),false);
+  assert.deepEqual(commands,[]);
 });
