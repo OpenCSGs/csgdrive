@@ -1,33 +1,49 @@
+import { icon } from './ui.js';
 import { createFileBrowser } from './file-browser.js';
 import { branchSyncStatus } from './sync-status.js';
 
 export function createArchivePage({api, element, container}) {
-  const heading = element('div', 'page-heading archive-heading');
-  const introduction = element('div');
-  introduction.append(element('div','eyebrow','PROJECT FILES'), element('h1','','档案室'), element('p','','每个分支的最新成果，都在这里。查看资料，接着工作。'));
-  const scope = element('span','archive-scope','当前项目 · 本机内容'); heading.append(introduction,scope);
   const empty = element('div','empty-state'); empty.hidden = true;
-  empty.append(element('h2','','还没有可以浏览的项目'),element('p','','点击左侧「创建工作区」开始，也可以让 Agent 通过 MCP 创建或同步工作区。'));
+  empty.append(icon('archive'), element('h2','','暂无可浏览的分支'),element('p','','创建工作区或同步已有分支后，文件会显示在这里。'));
   const workspace = element('div','archive-workspace');
-  const branchesPanel = element('section','archive-branches');
-  const branchHeading = element('div','archive-list-heading');
-  const branchCount = element('span','count-badge'); branchHeading.append(element('h2','','工作分支'),branchCount);
-  const search = element('input','archive-branch-search'); search.type = 'search'; search.placeholder = '查找分支'; search.setAttribute('aria-label','查找分支');
-  const branches = element('div','archive-branch-list'); branches.setAttribute('aria-label','选择要浏览的分支');
-  const note = element('p','archive-branch-note','选择分支查看文件。Agent 正在使用的目录保持原有分支。');
-  branchesPanel.append(branchHeading,search,branches,note);
-  const content = element('section','archive-content');
   const branchHeader = element('div','archive-branch-header');
-  const branchTitle = element('h2'); const branchOrigin = element('p'); const copy = element('div'); copy.append(branchTitle,branchOrigin);
-  const history = element('a','archive-history-link','查看版本历史 ↗'); branchHeader.append(copy,history);
+  const branchHeading = element('h2');
+  const picker = element('button','small-action branch-picker');
+  const branchTitle = element('span','truncate');
+  picker.type = 'button'; picker.append(icon('branch'), branchTitle, icon('chevronDown'));
+  branchHeading.append(picker);
+  const branchesPanel = element('section','workspace-popover archive-branches');
+  branchesPanel.id = 'archive-branches'; branchesPanel.popover = 'auto';
+  branchesPanel.setAttribute('aria-label', '切换浏览分支');
+  picker.popoverTargetElement = branchesPanel;
+  const listHeading = element('div','archive-list-heading');
+  const branchCount = element('span','count-badge');
+  listHeading.append(element('h2','','选择分支'),branchCount);
+  const searchLabel = element('label','search-field');
+  const search = element('input','archive-branch-search');
+  search.type = 'search'; search.placeholder = '查找分支'; search.setAttribute('aria-label','查找分支');
+  searchLabel.append(icon('search'),search);
+  const branches = element('div','archive-branch-list');
+  const note = element('p','archive-branch-note','仅切换浏览内容，已挂载的目录保持原有分支。');
+  branchesPanel.append(listHeading, searchLabel, branches, note);
+  branchesPanel.onbeforetoggle = event => {
+    if (event.newState === 'open') { search.value = ''; renderBranches(); }
+  };
+  search.autofocus = true;
+  branchesPanel.ontoggle = event => {
+    if (event.newState === 'open') branches.querySelector('.active')?.scrollIntoView({block:'nearest'});
+  };
+  const history = element('a','small-action archive-history-link');
+  history.append(icon('history'),'版本历史');
+  const directoryHost = element('div','archive-directory');
+  branchHeader.append(branchHeading, directoryHost, history);
   const states = element('div','archive-states');
   const files = element('div','archive-files');
-  content.append(branchHeader,states,files); workspace.append(branchesPanel,content);
-  const footer = element('p','archive-footer','文件预览包含尚未提交的修改。异地接手前，请由 Agent 确认远端保存，并在目标机器拉取最新内容。');
-  container.append(heading,empty,workspace,footer);
+  workspace.append(branchHeader,files,states);
+  container.append(empty,workspace,branchesPanel);
   let snapshot = null, selected = null, project = null, currentPath = '/';
   const s3Mounts = new Map();
-  const browser = createFileBrowser({api, element, container:files, onMounts:(id, mounts) => {
+  const browser = createFileBrowser({api, element, container:files, directoryHost, onMounts:(id, mounts) => {
     s3Mounts.set(id, mounts);
     if (id === selected) renderContext(snapshot.branches.find(branch => branch.id === id));
   }, onNavigate:path => {
@@ -53,7 +69,13 @@ export function createArchivePage({api, element, container}) {
       const meta = element('span','archive-branch-meta');
       meta.append(element('span',status(branch).saved ? '' : 'archive-warning',status(branch).saved ? branch.dirty ? '已保存 · 未提交' : '已提交' : '有未保存修改'));
       if (mounts) meta.append(element('span','archive-mount',`${mounts} 个目录使用中`));
-      button.append(line,meta); button.onclick = () => select(branch.id,'/'); branches.append(button);
+      button.append(line,meta); button.title = branch.name;
+      if (branch.id === selected) button.append(icon('check'));
+      button.onclick = () => {
+        branchesPanel.hidePopover(); picker.focus({preventScroll:true});
+        if (selected !== branch.id) select(branch.id,'/');
+      };
+      branches.append(button);
     }
     if (focused) [...branches.children].find(button => button.dataset.branch === focused)?.focus({preventScroll:true});
     if (!visible.length) branches.append(element('p','panel-empty','没有匹配的分支。'));
@@ -61,43 +83,61 @@ export function createArchivePage({api, element, container}) {
   function renderContext(branch) {
     branchTitle.textContent = branch.name;
     const source = snapshot.branches.find(value => value.id === branch.source_branch);
-    branchOrigin.textContent = source ? `来自 ${source.name} · 当前工作内容` : '项目主线 · 当前工作内容';
+    picker.title = source ? `${branch.name} · 来自 ${source.name}` : branch.name;
+    picker.setAttribute('aria-label', `切换浏览分支，当前为 ${branch.name}`);
     history.href = '/dashboard?'+new URLSearchParams({workspace:project,branch:branch.id});
     const state = status(branch);
     const mounted = snapshot.mounts.filter(mount => mount.branch === branch.id && mount.state === 'ready');
     const csi = s3Mounts.get(branch.id) || [];
-    const card = (label,value,description,warning=false) => {
-      const block = element('div',`archive-state${warning ? ' attention' : ''}`);
-      block.append(element('span','archive-state-label',label),element('strong','',value),element('span','archive-state-description',description));
-      return block;
+    const indicator = (symbol, value, description, warning = false) => {
+      const item = element('span',`archive-state${warning ? ' attention' : ''}`);
+      item.append(icon(symbol),element('strong','',value)); item.title = description;
+      return item;
     };
-    states.replaceChildren(
-      card('本地进度',state.saved ? '本机已保存' : '有未保存修改',!state.saved ? '正在等待本机保存' : branch.dirty ? '工作内容尚未正式提交' : '工作内容已提交',!state.saved),
-      card('远程保存',state.remote,state.confirmed ? '与本机内容一致 · 上次确认' : snapshot.capabilities.remote_configured ? '交接前确认远端保存结果' : '文件和版本保存在本机',snapshot.capabilities.remote_configured && !state.confirmed),
-      csi.length ? card('S3 工作目录', `${csi.length} 个挂载已绑定`, csi.map(mount => mount.bucket).join(' · ')) : card('工作目录',mounted.length ? `${mounted.length} 个目录使用中` : '当前未挂载',branch.state === 'available' ? '写权限可领取' : branch.owner === snapshot.location ? '由本机管理此分支' : '本机读取副本 · 同步后更新')
-    );
-    if (mounted.length && !csi.length) states.lastChild.title = mounted.map(mount => mount.path).join('\n');
+    const local = indicator('save',state.saved ? '本机已保存' : '有未保存修改',
+      !state.saved ? '正在等待本机保存' : branch.dirty ? '工作内容尚未提交' : '工作内容已提交',!state.saved);
+    if (state.saved && branch.dirty) local.append(' · 未提交');
+    const remote = indicator('cloud',state.remote,state.confirmed ? '上次确认时与本机内容一致' :
+      snapshot.capabilities.remote_configured ? '交接前请确认远端保存结果' : '文件和版本保存在本机',
+      snapshot.capabilities.remote_configured && !state.confirmed);
+    const mounts = indicator('drive', mounted.length ? `${mounted.length} 个目录使用中` : '当前未挂载',
+      mounted.map(mount => mount.path).join('\n') || '查看分支与挂载关系');
+    const link = element('a','archive-mount-link');
+    link.href = '/mounts?' + new URLSearchParams({workspace:project,branch:branch.id,rel_branch:branch.id});
+    link.append(mounts);
+    states.replaceChildren(local,remote);
+    if (csi.length) {
+      const buckets = csi.map(mount => mount.bucket).join(' · ');
+      const s3 = indicator('drive', `${csi.length} 个挂载已绑定`, buckets);
+      s3.append(element('span', 'archive-buckets', buckets)); states.append(s3);
+    }
+    if (!csi.length || mounted.length) states.append(link);
   }
   function select(id,path='/') {
     const branch = snapshot.branches.find(value => value.id === id && value.state !== 'deleted');
     if (!branch) return;
-    selected = id; renderBranches(); renderContext(branch); browser.show(project,branch,path);
+    selected = id; renderContext(branch); browser.show(project,branch,path);
   }
   function show(status) {
     const previousProject = project;
     snapshot = status; project = status?.workspace.id || null;
     const active = status?.branches.filter(branch => branch.state !== 'deleted') || [];
-    empty.hidden = active.length > 0; workspace.hidden = !active.length; footer.hidden = !active.length;
-    if (!active.length) { selected = null; browser.clear(); return; }
+    empty.hidden = active.length > 0; workspace.hidden = !active.length;
+    if (!active.length) { clear(); empty.hidden = false; return; }
     if (previousProject !== project) { s3Mounts.clear(); selected = null; search.value = ''; }
     const query = new URLSearchParams(location.search);
     const requested = query.get('workspace') === project ? query.get('branch') : null;
     const id = active.find(branch => branch.id === requested)?.id || active.find(branch => branch.id === selected)?.id || active.find(branch => branch.id === status.selected_branch)?.id || active[0].id;
     const path = query.get('workspace') === project && requested === id ? query.get('path') || '/' : '/';
     if (selected !== id || path !== currentPath) select(id,path);
-    else { renderBranches(); renderContext(active.find(branch => branch.id === id)); browser.update(project,active); }
+    else { if (branchesPanel.matches(':popover-open')) renderBranches(); renderContext(active.find(branch => branch.id === id)); browser.update(project,active); }
   }
   search.oninput = renderBranches;
-  function clear() { s3Mounts.clear(); snapshot = null; selected = null; project = null; browser.clear(); branches.replaceChildren(); states.replaceChildren(); branchTitle.textContent = ''; branchOrigin.textContent = ''; workspace.hidden = true; empty.hidden = true; footer.hidden = true; }
+  function clear() {
+    if (branchesPanel.matches(':popover-open')) branchesPanel.hidePopover();
+    s3Mounts.clear(); snapshot = null; selected = null; project = null; browser.clear();
+    branches.replaceChildren(); states.replaceChildren(); branchTitle.textContent = '';
+    workspace.hidden = true; empty.hidden = true;
+  }
   return {show,clear,refresh:browser.refresh};
 }

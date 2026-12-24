@@ -3,7 +3,7 @@ const phaseLabels = {
   saving:'正在确认同步与权限', recovering:'正在保存恢复分支', switching:'正在更新工作目录', failed:'需要处理',
 };
 
-export function createCollaborationPanel({api, element, container}) {
+export function createCollaborationPanel({api, element, container, onStatus}) {
   const panel = element('section', 'panel collaboration-panel');
   panel.setAttribute('aria-label', '自动协作');
   const heading = element('div', 'panel-heading');
@@ -22,6 +22,9 @@ export function createCollaborationPanel({api, element, container}) {
     row.append(element('span', '', label), element('strong', '', value)); state.append(row);
   }
   function renderStatus() {
+    const attention = statuses.some(item => item.error || item.phase === 'failed' || item.recovery_branch);
+    const enabled = snapshot?.status.capabilities.collaboration_enabled && snapshot.status.capabilities.remote_configured && snapshot.status.capabilities.automatic_collaboration;
+    onStatus(attention ? 'warning' : enabled ? 'on' : 'off', attention ? '协作状态需要检查' : description.textContent);
     state.replaceChildren();
     const mount = snapshot?.status.mounts.find(item => item.id === mountInput.value);
     if (!mount) { state.append(element('p', 'panel-empty', '创建本机读写挂载后，可在这里查看交接状态。')); return; }
@@ -52,7 +55,7 @@ export function createCollaborationPanel({api, element, container}) {
       if (request !== pending) return;
       statuses = result; loaded = true; error.hidden = true; renderStatus();
     } catch (failure) {
-      if (request === pending) { error.textContent = failure.message; error.hidden = false; }
+      if (request === pending) { error.textContent = failure.message; error.hidden = false; onStatus('warning',failure.message); }
     } finally {
       if (request === pending) request = null;
     }

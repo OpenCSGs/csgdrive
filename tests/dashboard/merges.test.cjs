@@ -127,7 +127,7 @@ test('closing a detail cancels its delayed response and opening another record r
   await page.locator('#merge-dialog .diff-path').waitFor();
   assert.equal(await page.locator('#merge-dialog-title').textContent(),'feat/source → feat/other-target');
   await page.getByRole('button',{name:'关闭合并详情'}).click();
-  await page.getByRole('tab',{name:'分支与版本',exact:true}).click();
+  await page.getByRole('tab',{name:'版本历史',exact:true}).click();
   await page.locator('#branch-tree').getByText('feat/target',{exact:true}).waitFor();
 });
 

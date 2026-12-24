@@ -1,4 +1,4 @@
-import { decorateIcon, initializeIcons } from './ui.js';
+import { decorateIcon, initializeIcons, icon } from './ui.js';
 import { createSandboxesPage } from './sandboxes.js';
 import { createWorkspaceActions, createWorkspaceCreator } from './workspace-actions.js';
 import { createNavigation } from './navigation.js';
@@ -83,7 +83,7 @@ async function render(updateTree = true) {
   $('mount-detail').textContent = `${summary.ready_mount_count} 个就绪 · ${summary.mount_count - summary.ready_mount_count} 个未就绪`;
   $('mounted-branch-count').textContent = summary.mounted_branch_count;
   const sync = workspaceSyncStatus(status);
-  $('sync-status').textContent = sync.text;
+  $('sync-status').textContent = status.capabilities.remote_configured ? sync.text : '仅本机';
   $('sync-detail').textContent = sync.detail;
   showHistoryTab();
   if (isMerges()) { await mergesView.show(snapshot, selectedBranch); return; }
@@ -92,6 +92,11 @@ async function render(updateTree = true) {
   branchFileViewer.update(status.workspace.id, status.branches);
   const branch = branches.find(branch => branch.id === selectedBranch);
   if (!branch) {
+    $('branch-preview').hidden = true;
+    $('history-title').textContent = '暂无分支';
+    $('history-title').removeAttribute('title');
+    $('branch-meta').replaceChildren();
+    $('branch-state').hidden = true;
     revisionViewer.clear();
     historyList.clear();
     $('revision-list').replaceChildren(element('div', 'no-revisions', '暂无保存的版本。'));
@@ -99,6 +104,12 @@ async function render(updateTree = true) {
     return;
   }
   $('history-title').textContent = branch.name;
+  $('history-title').title = branch.name;
+  $('branch-state').hidden = false;
+  const preview = $('branch-preview');
+  preview.hidden = !branch.local && !revisions.some(value => value.id === (branch.autosave_head || branch.formal_head));
+  preview.replaceChildren(icon(branch.local ? 'folder' : 'history'), branch.local ? '查看文件' : '最近版本');
+  preview.onclick = () => showBranch(branch, preview.id);
   $('branch-meta').replaceChildren(element('code','',short(branch.id)));
   const origin = snapshot.origins.find(value => value.branch === branch.id);
   const parent = snapshot.branches.find(value => value.id === origin?.source_branch);
@@ -158,10 +169,13 @@ async function refresh(force=false, automatic=false) {
     const remoteError = catalogError || (!isArchive() && snapshot?.remote_error);
     $('error').hidden = !remoteError;
     if (remoteError) $('error').textContent = `远端信息刷新失败，当前显示上次同步结果：${remoteError.message}`;
-    $('updated').textContent = `${new Date().toLocaleTimeString('zh-CN',{hour12:false})} 已刷新`;
+    const updated = `${new Date().toLocaleTimeString('zh-CN',{hour12:false})} 已刷新`;
+    $('updated').textContent = updated;
     const remoteRefresh = !isArchive() && snapshot?.remote_refresh;
     if (remoteRefresh?.refreshing) $('updated').textContent += ' · 正在更新远端信息';
     if (remoteRefresh?.last_success_ns) $('updated').textContent += ` · 远端观察 ${new Date(remoteRefresh.last_success_ns / 1e6).toLocaleTimeString('zh-CN',{hour12:false})}`;
+    $('updated').title = $('updated').textContent;
+    if ($('app').classList.contains('workspace-view')) $('updated').textContent = updated;
     if (remoteRefresh?.refreshing && !document.hidden) remoteTimer = setTimeout(refreshAutomatically, 1000);
     $('connection').textContent = '已连接本地服务';
   } catch (error) {
@@ -183,11 +197,11 @@ const navigation = createNavigation({element, $, navigate:showPage, deleteWorksp
 const sandboxesPage = createSandboxesPage({api, element, container:$('sandboxes-page')});
 const settingsPage = createSettingsPage({api, element, $});
 const revisionViewer = createRevisionViewer({api, element, onMerge:openMergeRevision});
-const historyList = createHistoryList({api, element, list:$('revision-list'), count:$('history-count'), viewer:revisionViewer});
+const historyList = createHistoryList({api, element, list:$('revision-list'), count:$('history-count'), search:$('history-search'), viewer:revisionViewer});
 const branchFileViewer = createBranchFileViewer({api, element});
 const mountsPage = createManagementPage({api, element, container:$('mounts-management'), kind:'mounts', changed:() => refresh(true), onBusy:value => relationshipsView.setBusy(value)});
 const branchesPage = createManagementPage({api, element, container:$('branches-page'), kind:'branches', changed:() => refresh(true)});
-const relationshipsView = createRelationshipsView({api, element, container:$('relationships-panel'), onSave:mount => mountsPage.saveMount(mount), onUnmount:mount => mountsPage.unmountMount(mount)});
+const relationshipsView = createRelationshipsView({api, element, container:$('relationships-panel'), onMount:mountsPage.openMount, onSave:mount => mountsPage.saveMount(mount), onUnmount:mount => mountsPage.unmountMount(mount)});
 const archivePage = createArchivePage({api, element, container:$('archive-page')});
 const mergesView = createMergesView({api, element, container:$('merges-panel'), viewRevision:context => revisionViewer.show(context)});
 function isMerges() { return new URLSearchParams(location.search).get('view') === 'merges'; }
@@ -196,6 +210,7 @@ function showHistoryTab() {
   for (const [id,active] of [['versions-tab',!merges],['merges-tab',merges]]) {
     $(id).setAttribute('aria-selected',String(active)); $(id).tabIndex = active ? 0 : -1;
   }
+  document.querySelector('.summary-trigger').hidden = !snapshot;
   $('panels').hidden = merges || !snapshot; $('merges-panel').hidden = !merges || !snapshot;
 }
 function chooseHistoryTab(merges) {
@@ -208,10 +223,10 @@ function openMergeRevision(revision) {
   for (const key of [...url.searchParams.keys()]) if (key.startsWith('merge_')) url.searchParams.delete(key);
   history.pushState(null,'',url.pathname+url.search); mergesView.clear(); showHistoryTab(); render(false);
 }
-function showBranch(branch) {
-  if (branch.local) { branchFileViewer.show(snapshot.status.workspace.id, branch); return; }
+function showBranch(branch, triggerId = `branch-${branch.id}`) {
+  if (branch.local) { branchFileViewer.show(snapshot.status.workspace.id, branch, triggerId); return; }
   const revision = snapshot.revisions.find(value => value.id === (branch.autosave_head || branch.formal_head));
-  if (revision) showRevision(revision, `branch-${branch.id}`);
+  if (revision) showRevision(revision, triggerId);
 }
 function showRevision(revision, triggerId) {
   const branch = snapshot.branches.find(value => value.id === revision.branch);
@@ -244,6 +259,17 @@ function showPage() {
   $('sandboxes-page').hidden = !sandboxes;
   $('history-breadcrumb').hidden = settings;
   $('global-breadcrumb').hidden = !settings;
+  const focusedPage = archive || mounts || !$('history-page').hidden;
+  $('app').classList.toggle('workspace-view', focusedPage);
+  if (focusedPage) {
+    $('page-name').setAttribute('role','heading');
+    $('page-name').setAttribute('aria-level','1');
+  } else {
+    $('page-name').removeAttribute('role');
+    $('page-name').removeAttribute('aria-level');
+  }
+  $('tree-search').value = '';
+  if ($('history-summary').matches(':popover-open')) $('history-summary').hidePopover();
   navigation.page();
   $('view-mode').textContent = sandboxes ? '当前工作区' : mounts || branches ? '工作区管理' : '只读浏览';
   showHistoryTab();

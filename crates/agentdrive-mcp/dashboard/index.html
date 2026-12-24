@@ -50,24 +50,40 @@
       <div id="branches-page" class="content management-page" hidden></div>
       <div id="sandboxes-page" class="content sandboxes-page" hidden></div>
       <div id="history-page" class="content">
-        <div class="page-heading"><div><div class="eyebrow">WORKSPACE HISTORY</div><h1>分支与版本<span class="heading-dot">.</span></h1><p>查看本机与其他节点已同步的分支、来源版本和本机挂载状态。</p></div><div class="location-label"><span class="connection-dot"></span><span id="location">本地存储</span></div></div>
-        <section class="stats" aria-label="工作区统计">
-          <div class="stat"><div class="stat-label">工作分支 <span data-icon="branch"></span></div><strong id="branch-count">—</strong><small>当前工作区的有效分支</small></div>
-          <div class="stat"><div class="stat-label">挂载点 <span data-icon="drive"></span></div><strong id="mount-count">—</strong><small id="mount-detail">等待挂载数据</small></div>
-          <div class="stat"><div class="stat-label">被挂载的分支 <span data-icon="branch"></span></div><strong id="mounted-branch-count">—</strong><small>按就绪挂载的分支去重</small></div>
-          <div class="stat"><div class="stat-label">远程同步 <span data-icon="refresh"></span></div><strong id="sync-status" class="stat-name">—</strong><small id="sync-detail">等待同步状态</small></div>
-        </section>
-        <div class="history-tabs" role="tablist" aria-label="工作区历史视图">
-          <button id="versions-tab" type="button" role="tab" aria-controls="panels" aria-selected="true">分支与版本</button>
-          <button id="merges-tab" type="button" role="tab" aria-controls="merges-panel" aria-selected="false" tabindex="-1">合并记录</button>
+        <div class="history-bar">
+          <div class="history-tabs" role="tablist" aria-label="工作区历史视图">
+            <button id="versions-tab" type="button" role="tab" aria-controls="panels" aria-selected="true"><span data-icon="history"></span>版本历史</button>
+            <button id="merges-tab" type="button" role="tab" aria-controls="merges-panel" aria-selected="false" tabindex="-1"><span data-icon="merge"></span>合并记录</button>
+          </div>
+          <button type="button" class="summary-trigger" popovertarget="history-summary" title="工作区概况"><span data-icon="cloud"></span><span id="sync-status">—</span><span data-icon="chevronDown"></span></button>
+          <section id="history-summary" class="workspace-popover" popover aria-label="工作区概况">
+            <h2>工作区概况</h2>
+            <p id="location"></p><p>挂载点 <strong id="mount-count">0</strong> · <span id="mount-detail"></span></p>
+            <p>已挂载分支 <strong id="mounted-branch-count">0</strong></p><p id="sync-detail"></p>
+          </section>
         </div>
         <div id="empty" class="empty-state" hidden><span data-icon="branch"></span><h2>还没有工作区</h2><p>点击左侧「创建工作区」，创建后即可管理分支与版本。</p></div>
         <div id="panels" class="panels" role="tabpanel" aria-labelledby="versions-tab">
-          <section class="tree-panel panel" aria-labelledby="tree-title"><div class="panel-heading"><div><h2 id="tree-title">分支树</h2><p>连接点标明创建分支时的来源版本</p></div></div><div class="graph-legend"><span><i class="legend-commit"></i> 来源版本</span><span><span data-icon="branch"></span>工作分支</span><span>点击分支查看历史 · 双击本机分支预览文件</span></div><div id="branch-tree" class="branch-tree" aria-label="分支来源关系"></div><div class="tree-footer">本机默认：本机未指定分支时的选择。已挂载：本机正在使用该分支的就绪目录数量。其他节点分支显示远端已保存的版本。</div></section>
-          <section class="history-panel panel" aria-labelledby="history-title"><div class="history-heading"><div><div class="selected-branch-label">所选分支</div><h2 id="history-title">—</h2><div id="branch-meta" class="branch-meta"></div></div><span id="branch-state" class="pill">—</span></div><div class="history-toolbar"><h3>版本历史 <span id="history-count" class="count-badge">0</span></h3><span class="history-hint">双击版本查看详情</span></div><div id="revision-list" class="revision-list" aria-label="版本列表"></div></section>
+          <section class="tree-panel" aria-labelledby="tree-title">
+            <h2 id="tree-title">分支树 <span id="branch-count" class="count-badge">0</span></h2>
+            <label class="search-field"><span data-icon="search"></span><input id="tree-search" type="search" placeholder="查找分支" aria-label="查找分支"></label>
+            <div id="branch-tree" class="branch-tree" aria-label="分支来源关系"></div>
+            <p class="tree-footer"><span class="origin-dot"></span>点击来源版本查看分支起点</p>
+          </section>
+          <section class="history-panel" aria-labelledby="history-title">
+            <div class="history-heading">
+              <div class="history-branch"><span data-icon="branch"></span><h2 id="history-title">—</h2><span id="branch-state" class="pill">—</span></div>
+              <button id="branch-preview" class="small-action" type="button" aria-haspopup="dialog" hidden></button>
+              <div id="branch-meta" class="branch-meta"></div>
+            </div>
+            <div class="history-toolbar">
+              <h3>版本记录 <span id="history-count" class="count-badge">0</span></h3>
+              <label class="search-field"><span data-icon="search"></span><input id="history-search" type="search" placeholder="搜索版本说明或 ID" aria-label="搜索版本说明或 ID" maxlength="256"></label>
+            </div>
+            <div id="revision-list" class="revision-list" aria-label="版本列表"></div>
+          </section>
         </div>
         <section id="merges-panel" class="panel" role="tabpanel" aria-labelledby="merges-tab" hidden></section>
-        <footer class="page-footer"><span>rubber <span class="footer-separator">/</span> 持久化 Agent 工作区</span><span>每 2 秒自动刷新</span></footer>
       </div>
       <div id="settings-page" class="content settings-content" hidden>
         <div class="page-heading"><div><h1>设置<span class="heading-dot">.</span></h1><p>查看工作区的存储位置和本机服务当前使用的配置。</p></div></div>

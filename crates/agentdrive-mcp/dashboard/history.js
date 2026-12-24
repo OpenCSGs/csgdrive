@@ -3,14 +3,16 @@ const title = revision => revision.message || labels[revision.kind] || '保存�
 const isMerge = revision => revision.kind === 'commit' && revision.parents.length > 1;
 const endpoint = (workspace, branch) => `/api/workspaces/${encodeURIComponent(workspace)}/branches/${encodeURIComponent(branch)}/history`;
 
-export function createHistoryList({api, element, list, count, viewer}) {
+export function createHistoryList({api, element, list, count, search, viewer}) {
   const notice = element('button', 'secondary', '有新版本，查看更新'); notice.type = 'button'; notice.hidden = true;
   const feedback = element('p', 'history-hint'); feedback.setAttribute('role', 'status');
   const more = element('button', 'secondary', '加载更多版本'); more.type = 'button'; more.hidden = true;
   list.before(notice); list.after(feedback, more);
   let context = null, entries = [], next = null, total = 0, generation = 0, controller = null, busy = false, version = null;
+  let timer = null, query = '';
   const signature = branch => JSON.stringify([branch.formal_head, branch.autosave_head]);
   function clear() {
+    clearTimeout(timer); query = ''; search.value = '';
     generation++; controller?.abort(); context = null; entries = []; next = null; version = null; busy = false;
     list.replaceChildren(); count.textContent = '0'; feedback.textContent = ''; notice.hidden = true; more.hidden = true;
   }
@@ -32,9 +34,10 @@ export function createHistoryList({api, element, list, count, viewer}) {
       copy.append(sub); row.append(copy);
       const time = element('span', 'revision-time', new Date(revision.created_ns / 1e6).toLocaleString('zh-CN', {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}));
       time.append(element('span', `revision-type${isMerge(revision) ? ' merge-revision-mark' : ''}`, isMerge(revision) ? '合并' : labels[revision.kind] || revision.kind)); row.append(time);
+      row.append(element('span','revision-open','详情'));
       viewer.bind(row, {workspace:snapshot.status.workspace.id, revision, message:title(revision), sourceBranch:branch.name, isHead});
     }
-    if (!entries.length && !busy && !list.children.length) list.append(element('div', 'no-revisions', '此分支尚未生成新版本。'));
+    if (!entries.length && !busy && !list.children.length) list.append(element('div', 'no-revisions', query ? '没有匹配的版本。' : '此分支尚未生成新版本。'));
     count.textContent = total;
     more.hidden = !next; more.disabled = busy;
     viewer.update(snapshot.status.workspace.id, [...snapshot.revisions, ...entries], snapshot.branches);
@@ -44,6 +47,7 @@ export function createHistoryList({api, element, list, count, viewer}) {
     const request = ++generation, active = context, observedVersion = signature(active.branch);
     controller?.abort(); controller = new AbortController(); busy = true; more.disabled = true; notice.disabled = true;
     const params = new URLSearchParams({limit:'50'});
+    if (query) params.set('search', query);
     if (append && next) params.set('cursor', next);
     feedback.textContent = '正在读取版本…';
     try {
@@ -72,6 +76,17 @@ export function createHistoryList({api, element, list, count, viewer}) {
     if (changed) await load();
     else { if (version && signature(branch) !== version) notice.hidden = false; render(); }
   }
+  search.oninput = () => {
+    clearTimeout(timer);
+    const term = search.value.trim();
+    if (term === query) return;
+    timer = setTimeout(() => {
+      generation++; controller?.abort(); busy = false; query = term;
+      entries = []; next = null; total = 0; version = null;
+      list.replaceChildren(); count.textContent = '0'; more.hidden = true; notice.hidden = true;
+      load();
+    }, 200);
+  };
   more.onclick = () => load(true); notice.onclick = () => load();
   return {show, clear};
 }
